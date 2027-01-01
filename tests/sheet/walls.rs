@@ -499,14 +499,14 @@ exit 3"#;
 #[test]
 fn a_codex_try_cannot_use_the_result_of_a_try_before() {
     let dir = project();
-    // The first three calls (test_before, plan, attack) write a result. Each call after that writes nothing.
+    // The first four calls (test_before, plan and the two attackers) write a result. Each call after
+    // that writes nothing. `mkdir` counts also the calls that start at the same time.
     tool(
         &dir,
         "codex",
         r#"env > "$CU_DATA/env.txt"
 for a in "$@"; do echo "$a"; done > "$CU_DATA/args.txt"
-[ -f "$CU_DATA/called3" ] && exit 0
-if [ -f "$CU_DATA/called2" ]; then touch "$CU_DATA/called3"; elif [ -f "$CU_DATA/called" ]; then touch "$CU_DATA/called2"; else touch "$CU_DATA/called"; fi
+mkdir "$CU_DATA/1" 2>/dev/null || mkdir "$CU_DATA/2" 2>/dev/null || mkdir "$CU_DATA/3" 2>/dev/null || mkdir "$CU_DATA/4" 2>/dev/null || exit 0
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     );

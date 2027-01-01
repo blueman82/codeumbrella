@@ -147,7 +147,10 @@ impl Sim {
 
 impl Worker for Sim {
     fn run(&self, job: &Job) -> Result<Outcome> {
-        self.calls.lock().unwrap().push(job.step.to_owned());
+        // `attack_tests` starts beside `attack_risks`, in each sequence.
+        if !job.step.starts_with("attack_tests") {
+            self.calls.lock().unwrap().push(job.step.to_owned());
+        }
         let papers = job.dir.join("papers");
         let mut summary = "done";
         if job.step == "plan" {
@@ -155,12 +158,12 @@ impl Worker for Sim {
         } else if job.step == FIX {
             (self.fix)(&papers);
             summary = "words corrected";
-        } else if job.step == "attack_plan_2" {
+        } else if job.step.starts_with("attack") && job.step.ends_with("_2") {
             summary = "a second look";
         } else if job.step.starts_with("attack") {
             summary = "looked";
         }
-        let ok = !(self.bad_first && job.step == "attack_plan");
+        let ok = !(self.bad_first && job.step == "attack_risks");
         Ok(Outcome {
             ok,
             summary: summary.to_owned(),
@@ -445,7 +448,7 @@ fn good_papers_go_to_the_tests_question_with_the_result_of_the_attack() {
     let done = go_with(Sim::new(good, nothing), true);
     assert_eq!(done.run.state.status, Status::Waiting);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_plan"]);
+    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_risks"]);
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
     let (ok, summary) = checks[0].clone();
@@ -468,9 +471,9 @@ fn a_second_attack_gives_its_own_result_to_the_check() {
     let want = [
         "test_before",
         "plan",
-        "attack_plan",
+        "attack_risks",
         "correct_plan",
-        "attack_plan_2",
+        "attack_risks_2",
     ];
     assert_eq!(done.worker.calls(), want);
     let checks = done.checks();
@@ -489,7 +492,7 @@ fn a_second_attack_gives_its_own_result_to_the_check() {
 fn with_no_setting_the_step_is_good_and_runs_no_checker() {
     let done = go_with(Sim::new(bad_spec, nothing), false);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_plan"]);
+    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_risks"]);
     assert_eq!(done.checked(), "");
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
@@ -505,7 +508,7 @@ fn a_spec_with_violations_goes_to_correct_words_and_then_to_the_check() {
     // The attacker does not look again after a correction of words.
     assert_eq!(
         done.worker.calls(),
-        ["test_before", "plan", "attack_plan", FIX]
+        ["test_before", "plan", "attack_risks", FIX]
     );
     let checks = done.checks();
     assert_eq!(checks.len(), 2, "{checks:?}");
@@ -531,7 +534,7 @@ fn a_paper_test_with_violations_is_named_with_its_path() {
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
     assert_eq!(
         done.worker.calls(),
-        ["test_before", "plan", "attack_plan", FIX]
+        ["test_before", "plan", "attack_risks", FIX]
     );
     let checks = done.checks();
     let (ok, summary) = checks[0].clone();
@@ -564,7 +567,7 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
     let want = [
         "test_before",
         "plan",
-        "attack_plan",
+        "attack_risks",
         FIX,
         FIX,
         FIX,
@@ -580,7 +583,7 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
 fn not_checked_is_good_and_goes_into_the_log() {
     let done = go_with(Sim::new(nocheck_readme, nothing), true);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_plan"]);
+    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_risks"]);
     let checks = done.checks();
     let (ok, summary) = checks[0].clone();
     assert!(ok, "{summary}");

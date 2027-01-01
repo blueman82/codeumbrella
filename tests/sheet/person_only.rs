@@ -178,6 +178,8 @@ fn a_person_only_repair_goes_to_the_plan_after_one_try() {
         "repair bad",
         "look_for_outdated_test good",
         "plan good",
+        "attack_risks good",
+        "attack_tests good",
         "attack_plan good",
         "ste_check_plan good",
     ];

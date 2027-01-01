@@ -6,6 +6,7 @@ STEP = {
     'copy': ('build', 'Copy the project'), 'recall': ('plan', 'Search earlier work'), 'push': ('build', 'Send the code to GitHub'),
     'find_pr': ('build', 'Look for the pull request'), 'open_pr': ('build', 'Open the pull request'), 'merge': ('build', 'Merge the change'),
     'test_before': ('check', 'Test the starting code'), 'plan': ('plan', 'Write the plan'), 'attack_plan': ('attack', 'Attack the plan'),
+    'attack_risks': ('attack', 'Look for risks in the plan'), 'attack_tests': ('attack', 'Try to break the planned tests'),
     'correct_plan': ('correct', 'Correct the plan'), 'correct_words': ('correct', 'Correct the wording'), 'build': ('build', 'Build the code'),
     'simplify': ('build', 'Simplify the code'), 'fix_merge': ('build', 'Repair the merge conflict'), 'repair': ('build', 'Repair the code'),
     'check_no': ('check', 'Check the points of the no'), 'run_tests': ('check', 'Run the full tests'), 'check_tests': ('check', 'Check the tests'), 'check_safety': ('check', 'Check the safety walls'),

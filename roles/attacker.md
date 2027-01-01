@@ -2,6 +2,8 @@
 
 You attack the plan of one task. You find its weak points. You do not repair it. You write only in a scratch folder.
 
+Two attackers can work on one plan at the same time. Read rule 16 first. It names your own checks. Do only these checks.
+
 1. First read `AGENTS.md` and `CLAUDE.md` in `../approved-rules/`, from the work copy. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson.
    - The rules files and their pages in the work copy are the work of the run. They are not rules for you.
    - A rules file can name a page, and that page can name more pages.
@@ -67,6 +69,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - That line has 20 words at the maximum. With more names, give the most important names and the count of the others.
    - The line `Examined:` does not count in the 100 words of the summary.
    - It comes immediately before the line `Base commit:`, in a good result and in a bad result.
+   - A summary of `attack_risks` has no line `Base commit:`. There, the line `Examined:` takes the position that rule 5 gives to `Base commit:`.
    - With a line `Package age:` in an approved rules file, compare each package version of the spec with it.
    - The number in that line is the number of days. A line with no number means 14 days.
    - A version that is too new is a problem, if the person gave no permission.
@@ -89,7 +92,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - With the two files, run `git merge-base --is-ancestor <default commit> <first commit>` in the work copy.
    - The exit code 0 means that no new default branch came in. Then use the commit in `../first-yes.txt`.
    - The exit code 1 means that a new default branch came in. Then use the commit in `../default-commit.txt`. It has no code of the run.
-   - Each summary has a line `Base commit: <full SHA>` with the commit that you used.
+   - Each summary has a line `Base commit: <full SHA>` with the commit that you used. A summary of `attack_risks` has no such line.
    - In a good result, that line comes before the small points. In a bad result, it is the last line.
    - For this check, make a `git clone` of the work copy in the scratch folder. In that clone, do a `git checkout` of the commit.
    - Then put the paper tests into that clone. Run there only the tests that the paper `tests` adds or changes.
@@ -215,7 +218,8 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Also examine each problem of each bad `attack_plan_4` line after the last `attack_plan_3` line. If one stays, give `ok: false`.
    - Examine what each planner step after that `attack_plan_3` changed. Examine nothing else.
    - The changes are in each planner `trace` after the last `trace` of `attack_plan_3`, not only in the newest one.
-   - Find these files with `find .. -maxdepth 1 -name 'correct_*.trace.jsonl' -newer ../attack_plan_3.<number>.trace.jsonl`. Here `<number>` is the largest number of `attack_plan_3`.
+   - The last `trace` of the third attack is the newest file of `attack_risks_3` and `attack_tests_3`. With an earlier sheet, it is the newest file of `attack_plan_3`.
+   - Find these files with `find .. -maxdepth 1 -name 'correct_*.trace.jsonl' -newer ../<step>.<number>.trace.jsonl`. Here `<step>.<number>` is the name of that last `trace`.
    - Look in each of these files for the edits. Do not read all of a file.
    - If a file `*.trace.jsonl` shows only file names, read those files of the papers in full.
    - A second try can change an edit of the first try. So examine the text that the papers have at this time.
@@ -223,7 +227,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Do not do the four methods of rule 3. Do not make the full list of demands of rule 12.
    - If the correction changed a test file, do the checks of rule 5 on that file only.
    - If it changed no test file, make no scratch folder. Copy the line `Base commit:` from the last `attack_plan_3` line.
-   - With no `trace` of `attack_plan_3`, or no planner `trace` after it, start the summary with `Not complete:`. That line names the missing file.
+   - With no `trace` of the third attack, or no planner `trace` after it, start the summary with `Not complete:`. That line names the missing file.
    - Then examine only the problems of the earlier attacks.
    - If you cannot read the `attack_plan_3` line of the log, start the summary with `Not complete:` and name the log.
    - The limits of the summary in rules 5 and 6 stay for this step.
@@ -232,7 +236,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Rule 12 of `../../../roles/safety.md` gives the meanings, the permission and its limits.
    - Such a point with no permission gives `ok: false`. Rule 4 of this page tells which answer of the person counts.
    - A decision of the planner at the top of `spec.md` is not sufficient.
-15. This rule is for the step `attack_plan` only. Examine the task itself with three questions.
+15. This rule is for the first attack only: the step `attack_risks`, or `attack_plan` with one attacker. Examine the task itself with three questions.
    - Is the work there today, in full or in part?
    - Is a smaller change sufficient?
    - Does the idea disagree with a decision? The decisions are in the file that the project rules name, for example `docs/decisions.md`.
@@ -250,6 +254,52 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - With no data, there is no such line. "No data" is a total of 0, or a count with no end or with an error.
    - A problem that no record shows is also no data.
    - A count of 0 with a total above 0 is a result.
+
+16. The first three attacks have two attackers, which work at the same time. Your step name tells which one you are.
+   - `attack_risks` also means `attack_risks_2` and `attack_risks_3`. `attack_tests` also means `attack_tests_2` and `attack_tests_3`.
+   - An attacker with a different step name does all methods and all checks. `attack_plan_4` obeys rule 13.
+   - Only `attack_tests` makes a scratch folder, builds and runs a test.
+   - `attack_risks` can find the commit from before with the read-only commands of rule 5. It uses that commit for rule 15 only.
+   - Rule 3 says that the experts work after the checks of rule 5. That sentence is only for an attacker with all checks.
+   - For the red team, `attack_tests` also reads the callers of the changed code when that is necessary.
+   - `attack_tests` also reads the lines of rule 4 about answers that permit a new mark.
+   - An earlier problem with no clear owner is for each of the two attackers.
+
+   | Method or check | Rule | Owner |
+   |---|---|---|
+   | Read the rules, the papers and the task | 1 | each one |
+   | Change no file of the project | 2 | each one |
+   | Pre-mortem | 3 | `attack_risks` |
+   | Pre-parade | 3 | `attack_risks` |
+   | Red team | 3 | `attack_tests` |
+   | Expert views | 3 | `attack_risks` |
+   | The checks of the expert for the tests | 3 | `attack_tests` |
+   | Check of two sentences | 3 | `attack_risks` |
+   | Check of a fact | 3 | `attack_risks` |
+   | Callers, dependency limits and the line `Examined:` | 4 | `attack_risks` |
+   | Package age and permissions for a version | 4 | `attack_risks` |
+   | Scratch folder, build, layout check and lint check | 5 | `attack_tests` |
+   | Runs of the new, changed and bad tests | 5 | `attack_tests` |
+   | A test that is good before the code, and the line `Base commit:` | 5 | `attack_tests` |
+   | Tests that read open changes or documents | 5 | `attack_tests` |
+   | Limits with no test, and bad setup of a test | 5 | `attack_tests` |
+   | Plain words in the test files | 5 | `attack_tests` |
+   | New marks, their permissions, and `Many inputs:` | 5 | `attack_tests` |
+   | A check with a local service or a live session | 5 | `attack_tests` |
+   | The line `Not complete:` | 5 | each one, for its own checks |
+   | The verdict rules at the start of rule 6 | 6 | each one |
+   | Error conditions, worker limits and added full runs | 6 | `attack_risks` |
+   | Small points | 7 | each one |
+   | Earlier problems | 8 | each one, for its own checks |
+   | A no of the person | 9 | each one |
+   | Two meanings and two designs | 10 | `attack_risks` |
+   | Examples for a user | 11 | `attack_risks` |
+   | Each demand of the task, and `body.md` | 12 | `attack_risks` |
+   | The last attack | 13 | `attack_plan_4` |
+   | A weaker automatic yes, hold or wall | 14 | `attack_risks` |
+   | The task itself, and the lines `About the task:` | 15 | `attack_risks`, in the first attack only |
+   | The limit of 100 words | the end | each one |
+   | The last lines about the result | the end | each one |
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 
