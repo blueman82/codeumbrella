@@ -2979,7 +2979,7 @@ The causes, from the last 14 runs on 29 December 2026 and from subsequent runs:
 
 The solutions:
 
-- The builder hook refuses the command before the shell starts it. We use this one. We rejected a supervisor that accepts such a command, because a refused result then becomes accepted. We rejected a hook for the checker, because it changes a checker.
+- The builder hook refuses the command before the shell starts it. We use this one. A supervisor that accepts such a command was rejected, because a refused result becomes accepted. A hook for the checker was rejected, because it changes a checker.
 - The hook reads quotation marks, comments and `$(...)`. So a mark that is only data gets no refusal. We rejected a refusal of each mark after other text, because it refuses commands that work today.
 - The reviewer and the builder search the full change of the run for the same fault. A new step for the search was rejected.
 - The supervisor gives the version and the two paths to each command of the sheet. A script that finds them itself was rejected, because the command on the `PATH` can be a different one.
@@ -4144,7 +4144,7 @@ The decisions:
 - After `clean` of a task run of a goal, the goal does not continue it. `status` and the page name `requeue` of the task run first.
 - `requeue` of a run at `open_pr` with no PR link works as before. If GitHub made the PR, a second PR for the same task is possible.
 - A run that stopped for a changed paper cannot continue after `clean`, as each other run. The cleanup text comes before the paper text.
-- A kill can end a `stop` before its event, and a later command completes that stop. After `closed`, it writes no `stopped`. Such an event would let `resume` start a run with no rule files.
+- A kill can end a `stop` before its event, and a subsequent command completes that stop. After `closed`, it writes no `stopped`. Such an event would let `resume` start a run with no rule files.
 
 A procedure that goes away: `clean` can close a run after its push, with no file `merged`. After a merge by hand, `resume` cannot then do the last steps of that run.
 

@@ -270,7 +270,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - In each try, `check_tests` reads the record `compared-tests` of `size_check`. With no record or a different commit, it compares the test files of the paper `tests` itself. A changed test file, or one that is not there, gives `ok: false`. The builder in `repair` puts the approved lines back and keeps each permitted new line. A permitted added line is no difference, for `push`, the record and `check_tests`. The compare of `size_check` reads no grafts file, shallow file or commit graph. `check_tests` also runs `git fsck`. (D191)
 - `copy_tests` copies the paper tests before the build that follows `look_at_tests`. (D35)
 - The paper test wins, also when master changed or removed it. Permitted added lines stay. (D36)
-- `push` refuses a changed approved test. It permits only some added lines. (D134)
+- `push` refuses a changed approved test. Only some added lines are permitted. (D134)
 - `push` and `merge` refuse a commit that the checks did not test. (D134)
 - Only one run of a project merges at a time, with `.codeumbrella/merge.lock`. (D134)
 - `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
@@ -288,7 +288,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
 - After the merge, `clean_up` removes `work`, `clean` and `approved-rules` of the run. `clean_goal` does the same for a goal run. (D58, D218)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209) With a goal id, it names each task fault that it ends. (D215)
-- `clean` also removes the four rule paths, but not those of a Stopped run with the file `merged`. With no event `closed`, it removes nothing of a Stopped run with no merge. A `stop` that completes later writes no `stopped` after `closed`. (D226)
+- `clean` also removes the four rule paths, but not those of a Stopped run with the file `merged`. With no event `closed`, it removes nothing of a Stopped run with no merge. A `stop` that completes after that writes no `stopped` after `closed`. (D226)
 
 ## The local checks
 
