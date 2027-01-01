@@ -129,12 +129,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
 - `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
-- `recall` gives each text two searches from the project folder. The second one has `--all-projects` and keeps only hits of earlier runs of this project. (D231)
-- The second search keeps one hit for each earlier run. It reads pages until it has 3 runs, with 3 pages at the maximum. (D231)
-- `recall` searches the first line, then the 5 longest texts in single code marks, then the files. (D231)
-- `recall.txt` lists 30 changes of each file of `Files:` at the maximum, from `HEAD` of the work copy. The list comes before the hits. (D231)
-- An error of `git log` gives one line in the file, and the result stays good. (D231)
-- A stop with `Merged before:` holds each task that waits for it. `README.md`, part `## The queue`, tells the next steps. (D231)
+- `recall` gives each text two searches from the project folder. The second one has `--all-projects` and keeps only hits of earlier runs of this project. (D232)
+- The second search keeps one hit for each earlier run. It reads pages until it has 3 runs, with 3 pages at the maximum. (D232)
+- `recall` searches the first line, then the 5 longest texts in single code marks, then the files. (D232)
+- `recall.txt` lists 30 changes of each file of `Files:` at the maximum, from `HEAD` of the work copy. The list comes before the hits. (D232)
+- An error of `git log` gives one line in the file, and the result stays good. (D232)
+- A stop with `Merged before:` holds each task that waits for it. `README.md`, part `## The queue`, tells the next steps. (D232)
 - `recall` reads the task text from the field `task` of `state.json` in the run folder. (D157)
 - If `recall` made no search, its result tells the cause. (D157)
 - An error of `muninn` or of `jq` gives one line in the file, and the result stays good. Only a write error of the file gives a bad result.

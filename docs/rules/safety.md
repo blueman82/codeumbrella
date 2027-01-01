@@ -67,8 +67,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox. No command step runs a part of that line. (D115)
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
 - No worker can write the list, the runner or the results of `required_checks`. A changed file of the person stops the run. The runner has no sandbox of the supervisor. (D125)
-- `recall` runs with no sandbox. It gives each text of the task to `muninn` and git as one word. It runs no text as a command. (D105, D231)
-- `recall` puts no chat of a different project into `recall.txt`. (D231)
+- `recall` runs with no sandbox. It gives each text of the task to `muninn` and git as one word. It runs no text as a command. (D105, D232)
+- `recall` puts no chat of a different project into `recall.txt`. (D232)
 - `recall` uses only a ref with ASCII letters, digits, `_`, `.`, `:` and `-`. It uses no ref that starts with `-`.
 - The text of a hit of `muninn` is private data of the person. It stays out of the PR text, the commit messages, the code, the comments and the tests.
 - The builder and the learner can read the store of `muninn`. (D105)
