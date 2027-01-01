@@ -16,9 +16,9 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
-  - A missing check is not on the PR. But the newest merged PR, the newest PR of the first list or an earlier commit has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds. (D134, D220)
-  - The first list of the merged PRs has the 5 PRs that changed last. More lists then get the PRs that merged after its newest merge time, until none is newer. GitHub has no sort by the merge time. (D220)
-  - One last list gets the PRs with that time or a newer one. So comments do not hide the last merge. The limit: 6 or more merges in one second. (D220)
+  - A missing check is not on the PR. But the newest merged PR, the newest PR of the first list or an earlier commit has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds. (D134, D222)
+  - The first list of the merged PRs has the 5 PRs that changed last. More lists then get the PRs that merged after its newest merge time, until none is newer. GitHub has no sort by the merge time. (D222)
+  - One last list gets the PRs with that time or a newer one. So comments do not hide the last merge. The limit: 6 or more merges in one second. (D222)
   - The step writes the checks and the missing checks of the commit into `github-checks`. (D134)
   - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
   - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
