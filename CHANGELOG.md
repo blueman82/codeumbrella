@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- An AI can no longer hide an incorrect or removed changelog entry from the check of its correction. Run `codeumbrella init --update`.
+
+## [0.26.2] - 2026-12-31
+
+### Fixed
+
 - `answer` and `resume` check the run id first. An id that is not a run id removes no file.
 - An error about a file in a paper shows no control character of the file name.
 - A goal refuses a task with a space or a tab before a key line, such as `Needs:`. After a refusal of `queue_tasks`, correct the file and run `resume`. Run `codeumbrella init --update`.
@@ -17,10 +23,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - Breaking: a permission in an answer needs a start. Use `The person gave this yes.` for a yes. Use `The person gave this no.` for a no. A task for a weaker hold or automatic yes needs your exact words and their date. Run `codeumbrella init --update` for the pages and `monitoring/hollis/switch on` for Hollis.
-
-### Fixed
-
-- An AI can no longer hide an incorrect or removed changelog entry from the check of its correction. Run `codeumbrella init --update`.
 
 ## [0.25.0] - 2026-12-31
 
@@ -1813,7 +1815,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.2...master
+
+[0.26.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.2
 
 [0.26.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.0
 
