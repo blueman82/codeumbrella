@@ -6,17 +6,17 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-## [0.33.0] - 2027-01-01
-
-### Changed
-
-- Breaking: a message that proved an answer in one run is no proof in a different run of the project. Give the words again then.
-
 ### Fixed
 
 - Breaking: `status` refuses a path as a run id, so it changes no file in a different folder. Give only the run id.
 - A direction character in a file name of a worker cannot reorder an error.
 - `status` shows each line `About the task:` of a question on its own line.
+
+## [0.33.0] - 2027-01-01
+
+### Changed
+
+- Breaking: a message that proved an answer in one run is no proof in a different run of the project. Give the words again then.
 
 ## [0.32.3] - 2027-01-01
 
