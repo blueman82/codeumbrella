@@ -4,6 +4,8 @@
 //! With no `python3`, the test prints one line and ends good. But with the
 //! value `CI` in the environment, it is bad.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use crate::common;
 
 use std::io::{self, Write};

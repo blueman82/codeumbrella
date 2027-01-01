@@ -1,6 +1,8 @@
 //! Tests of the proof of words: a dialog that a program answered, and many
 //! chats that are not readable. Each chat is a simulated file. No worker.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use crate::common;
 
 use serde_json::{Value, json};
