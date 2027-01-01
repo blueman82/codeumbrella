@@ -1017,6 +1017,134 @@ fn three_files_are_good() {
 }
 
 // ---------------------------------------------------------------------
+// The line `Needs:` of a follow-up task
+// ---------------------------------------------------------------------
+
+/// The events of the run `ID`.
+const EVENTS: &str = ".codeumbrella/runs/run-1795000000-0007/events.jsonl";
+
+/// The event of the start of a run. The queue file has this name.
+fn start_line(name: &Value) -> String {
+    format!("{{\"event\": \"started\", \"queue_file\": {name}}}\n")
+}
+
+/// The text of a follow-up task that waits for the queue task `name`.
+fn with_needs(task: &str, name: &str) -> String {
+    format!("{task}Needs: {name}\n")
+}
+
+/// Checks the queue after the step. Each task has a line for `name`.
+fn assert_needs(dir: &Path, name: &str) {
+    let [first, second] = [TASK_A, TASK_B].map(|t| with_needs(t, name));
+    let want = [WAITING.to_owned(), first, second];
+    assert_eq!(queue_texts(dir), want, "{name:?}");
+}
+
+#[test]
+fn each_follow_up_task_waits_for_the_queue_task_of_its_run() {
+    let odd = r#"~ü "x" \n %s $HOME `id`.txt"#;
+    for name in ["01-a.txt", "my task.txt", odd] {
+        let dir = place_with_two_tasks();
+        put(&dir, EVENTS, &start_line(&Value::from(name)));
+        assert!(queue_step(&dir), "{name}: the step must be good");
+        assert_needs(&dir, name);
+        assert_one_link(&queue_files(&dir), name);
+    }
+}
+
+#[test]
+fn a_task_with_no_last_line_end_gets_the_line_on_its_own_line() {
+    let dir = place();
+    put(&dir, EVENTS, &start_line(&Value::from("01-a.txt")));
+    put(&dir, &format!("{PAPER}/1-a.txt"), "Do the work.");
+    assert!(queue_step(&dir), "the step must be good");
+    let want = "Do the work.\nNeeds: 01-a.txt\n";
+    assert_eq!(queue_texts(&dir), [want]);
+}
+
+/// A run that did not come from the queue has no name. `codeumbrella queue`
+/// reads one line and removes the spaces at its two ends, also each Unicode
+/// space. So a name that changes there would hold the task with no end.
+#[test]
+fn with_no_usable_name_the_task_gets_no_line() {
+    let mut values = vec![Value::Null, Value::from(7)];
+    for name in [
+        "",
+        " a.txt",
+        "a.txt ",
+        "a\nb.txt",
+        "a\u{7}b.txt",
+        "\u{a0}a.txt",
+        "a.txt\u{85}",
+        "a.txt\u{2003}",
+        "a.txt\u{3000}",
+    ] {
+        values.push(Value::from(name));
+    }
+    for value in values {
+        let dir = place_with_two_tasks();
+        put(&dir, EVENTS, &start_line(&value));
+        assert!(queue_step(&dir), "{value}: the step must be good");
+        let want = [WAITING, TASK_A, TASK_B];
+        assert_eq!(queue_texts(&dir), want, "{value}");
+    }
+}
+
+/// A stop can leave a part of a line. The first event `started` has the name.
+#[test]
+fn a_bad_line_in_the_events_does_not_hide_the_name() {
+    let dir = place_with_two_tasks();
+    let first = start_line(&Value::from("01-a.txt"));
+    let second = start_line(&Value::from("02-b.txt"));
+    let asked = "{\"event\": \"asked\"}\n";
+    let events = format!("{{\"event\": \"sta\n{asked}{first}{second}");
+    put(&dir, EVENTS, &events);
+    assert!(queue_step(&dir), "the step must be good");
+    assert_needs(&dir, "01-a.txt");
+}
+
+#[test]
+fn events_that_the_step_cannot_read_do_not_stop_it() {
+    let dir = place_with_two_tasks();
+    fs::create_dir(dir.join(EVENTS)).unwrap();
+    assert!(queue_step(&dir), "the step must be good");
+    assert_eq!(queue_texts(&dir), [WAITING, TASK_A, TASK_B]);
+}
+
+/// The merge commit of a goal task is only in the trial branch. So the
+/// default branch does not get it, and a line would hold the task with no end.
+#[test]
+fn a_goal_task_adds_no_line() {
+    let dir = place_with_two_tasks();
+    put(&dir, EVENTS, &start_line(&Value::from("01-a.txt")));
+    let state = format!(".codeumbrella/runs/{ID}/state.json");
+    put(&dir, &state, r#"{"task": "t", "goal": "run-1"}"#);
+    assert!(queue_step(&dir), "the step must be good");
+    assert_eq!(queue_texts(&dir), [WAITING, TASK_A, TASK_B]);
+}
+
+/// The step stops at each start of a tool. After the second start, each task
+/// has one line and not two.
+#[test]
+fn a_stop_and_a_second_start_give_each_task_one_line() {
+    let mut stops = 0;
+    for at in 1..=MOST {
+        let dir = place_with_two_tasks();
+        put(&dir, EVENTS, &start_line(&Value::from("01-a.txt")));
+        stop_at(&dir, at, "after");
+        let good = queue_step(&dir);
+        if !stopped(&dir) {
+            assert!(good, "{at}: a bad step with no stop");
+            break;
+        }
+        stops += 1;
+        assert!(queue_step(&dir), "{at}: a bad second start");
+        assert_needs(&dir, "01-a.txt");
+    }
+    assert!((1..MOST).contains(&stops), "{stops}");
+}
+
+// ---------------------------------------------------------------------
 // The settings of the learner
 // ---------------------------------------------------------------------
 
