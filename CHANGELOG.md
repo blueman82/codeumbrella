@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - In a task of a goal, the workers read only rules files with your approval, from the default branch. Run `codeumbrella init --update`.
+- The workers read each `.md` page that your rules files name only with your approval. A named page with a different name end comes from the work copy, as before. Run `codeumbrella init --update`. Your own role pages must then name the pages of `approved-rules`.
 
 ## [0.27.0] - 2027-01-01
 

@@ -271,8 +271,9 @@ steps:
   # `set_version` stops such a run. The command runs no part of the task.
   #
   # The step then writes the folder `approved-rules` of the run folder. It has
-  # the `AGENTS.md` and `CLAUDE.md` files of the commit where the run starts.
-  # The workers read their rules there, and no worker can write it. A
+  # each `.md` file of the commit where the run starts. These are the
+  # `AGENTS.md` and `CLAUDE.md` files and the pages that they can name. The
+  # workers read their rules there, and no worker can write it. A
   # `CLAUDE.md` with only `@AGENTS.md`, or with the text of the `AGENTS.md` of
   # its folder, is not there. An error empties the folder `work` and stops the
   # run.
@@ -333,10 +334,10 @@ steps:
           }
         - &approved_rules |
           # `approved_rules <repository> <commit>` writes the folder
-          # `approved-rules` of the run folder. It has the `AGENTS.md` and
-          # `CLAUDE.md` files of the commit. A `CLAUDE.md` with only
-          # `@AGENTS.md`, or with the text of the `AGENTS.md` of its folder, is
-          # not there. The list is first in `approved-rules.new`. So after an
+          # `approved-rules` of the run folder. It has each `.md` file of the
+          # commit, so also each page that a rules file names. A `CLAUDE.md`
+          # with only `@AGENTS.md`, or with the text of the `AGENTS.md` of its
+          # folder, is not there. The list is first in `approved-rules.new`. So after an
           # error, the folder of before stays.
           approved_rules() (
             g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
@@ -349,7 +350,7 @@ steps:
             export LC_ALL=C
             # One name on each line. A line end in a name becomes the byte 1.
             tr '\n\000' '\001\n' < "$new.names" > "$new.lines" || exit 1
-            grep -E '(^|/)(AGENTS|CLAUDE)\.md$' "$new.lines" > "$new.list" || [ $? = 1 ] || exit 1
+            grep -E '\.md$' "$new.lines" > "$new.list" || [ $? = 1 ] || exit 1
             mkdir "$new" || exit 1
             # The bytes of the control characters U+0080 to U+009F.
             c2=$(printf '\302') lo=$(printf '\200') hi=$(printf '\237')
@@ -2014,7 +2015,8 @@ steps:
   # of the step.
   #
   # Before the first merge, the step writes the folder `approved-rules` again,
-  # from the commit in `default-commit.txt`. An error there stops the run.
+  # from the commit in `default-commit.txt`. The folder has the rules files and
+  # the other `.md` pages. An error there stops the run.
   # In a task run of a goal, that file has the commit of the trial branch. The
   # folder then comes from the newest commit of the default branch of
   # `origin`. With no such commit, the step stops the run before the merge.
@@ -5491,8 +5493,8 @@ steps:
 
   # A copy of the project for the worker of a goal. A goal with a line
   # `Limit check:` and no line `Test command:` stops here, as at `copy`.
-  # `copy_goal` also writes the folder `approved-rules`, for the workers of the
-  # goal. See the step `copy`.
+  # `copy_goal` also writes the folder `approved-rules`, with the rules files
+  # and the other `.md` pages, for the workers of the goal. See the step `copy`.
   copy_goal:
     type: command
     run:
