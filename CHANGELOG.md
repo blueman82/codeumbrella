@@ -10,6 +10,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - Breaking: `codeumbrella answer` refuses a permission with words that you did not write. It looks for the words in your Claude chats of the project, from the time of the run. It also refuses a no with `The person gave this no.` and no proof, and the error tells how to send it. Run `monitoring/hollis/switch on`, so that Hollis starts again.
 
+## [0.27.1] - 2027-01-01
+
 ### Fixed
 
 - In a task of a goal, the workers read only rules files with your approval, from the default branch. Run `codeumbrella init --update`.
@@ -1835,7 +1837,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/807c833ae3c0c17ff687588a8126459373abb19d...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.27.1...master
+
+[0.27.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.27.1
 
 [0.27.0]: https://github.com/blueman82/codeumbrella/commit/807c833ae3c0c17ff687588a8126459373abb19d
 
