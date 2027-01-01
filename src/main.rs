@@ -1481,13 +1481,13 @@ fn folders_left(dir: &Path) -> Cleaned {
     }
 }
 
-/// Tells if a Stopped run cannot continue, because a cleanup of its folders
-/// started. A run that merged can continue.
+/// Tells if a run is Stopped and cannot continue, because a cleanup of its
+/// folders started. A run that merged can continue.
 ///
 /// # Errors
 /// Gives an error if the command cannot read the events.
 fn cleaned(run: &Run) -> Result<Option<Cleaned>> {
-    if has_entry(&run.dir, "merged") {
+    if run.state.status != Status::Stopped || has_entry(&run.dir, "merged") {
         return Ok(None);
     }
     if !removing(&run.dir) {
@@ -1581,7 +1581,7 @@ fn check_continue(dir: &Path) -> Result<()> {
         return Err(no_folders(dir));
     }
     let run = Run::open(dir.to_path_buf())?;
-    if run.state.status == Status::Stopped && cleaned(&run)?.is_some() {
+    if cleaned(&run)?.is_some() {
         return Err(no_folders(dir));
     }
     Ok(())
@@ -2213,22 +2213,23 @@ fn hide(text: &str) -> String {
 /// Prints the next step of a Stopped run. `note` is the note that `status`
 /// shows.
 fn show_next(run: &Run, note: &str, out: &mut Out) -> Result<()> {
-    let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
-    let stopped = run.state.status == Status::Stopped;
+    if run.state.status != Status::Stopped {
+        return Ok(());
+    }
     // With events that are not readable, `resume` gives the error.
-    let left = stopped.then(|| cleaned(run).ok().flatten()).flatten();
-    if let Some(left) = left {
+    if let Some(left) = cleaned(run).ok().flatten() {
         let cause = cleanup_cause(left);
         out.line(&format!("This run cannot continue, {cause}"))?;
         for next in next_steps(&run.dir, left) {
             out.line(&next)?;
         }
-    } else if stopped && note.contains(CHANGED) {
+    } else if note.contains(CHANGED) {
         out.line("A person must put the paper back first.")?;
-    } else if run.state.status == Status::Stopped && refused_work(&run.state.note) {
+    } else if refused_work(&run.state.note) {
         out.line("This run cannot continue, because a step refused its work copy.")?;
         out.line(&start_over(&run.dir, false))?;
-    } else if run.state.status == Status::Stopped {
+    } else {
+        let id = run_id(&run.dir);
         out.line(&format!("To continue: codeumbrella resume {id}"))?;
         out.line("Resume only after the person says yes. An AI must not give this approval.")?;
     }
@@ -2537,26 +2538,15 @@ fn lost_task(task: &Task) -> Option<Vec<String>> {
         return None;
     };
     let run = Run::open(dir.clone()).ok()?;
-    if run.state.status != Status::Stopped {
-        return None;
-    }
     let left = cleaned(&run).ok().flatten()?;
     Some(next_steps(dir, left))
-}
-
-/// Tells if the goal is Stopped and cannot continue.
-fn lost_goal(goal: &Run) -> Result<Option<Cleaned>> {
-    if goal.state.status != Status::Stopped {
-        return Ok(None);
-    }
-    cleaned(goal)
 }
 
 /// The note of the goal with no sentence that names a `resume` that does not
 /// help.
 fn goal_note(goal: &Run) -> Result<String> {
     let (note, again) = (&goal.state.note, start_again(goal));
-    if lost_goal(goal)?.is_some() {
+    if cleaned(goal)?.is_some() {
         return Ok(note.replace(&again, ""));
     }
     let runs = goal.dir.parent().context("the run has no runs folder")?;
@@ -2581,7 +2571,7 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     let runs = run.dir.parent().context("the run has no runs folder")?;
     let goal = run_id(&run.dir);
     let (mut lines, mut done) = (Vec::new(), 0);
-    let (again, lost) = (start_again(run), lost_goal(run)?.is_some());
+    let (again, lost) = (start_again(run), cleaned(run)?.is_some());
     let resume = if lost {
         String::new()
     } else {
@@ -4173,7 +4163,7 @@ fn cause_of(
         _ => None,
     };
     // Why `resume` of the goal gives an error at this time.
-    let blocked = if lost_goal(goal)?.is_some() {
+    let blocked = if cleaned(goal)?.is_some() {
         Some("the goal cannot continue.")
     } else if works(goal) {
         Some("this task can start again after the goal stops. The goal works on its other tasks.")
@@ -4307,11 +4297,11 @@ fn task_parts(
 fn goal_step(goal: &Run, yours: &mut Vec<String>) -> Result<()> {
     let id = run_id(&goal.dir);
     let at = goal.state.at.as_deref().unwrap_or_default();
-    let lost = lost_goal(goal)?;
-    match goal.state.status {
-        Status::Waiting => *yours = vec![format!("the goal waits. Run {}.", answers(&id, at))],
-        Status::Stopped if lost.is_some() => {
-            let left = lost.unwrap_or(Cleaned::All);
+    match (goal.state.status, cleaned(goal)?) {
+        (Status::Waiting, _) => {
+            *yours = vec![format!("the goal waits. Run {}.", answers(&id, at))];
+        }
+        (_, Some(left)) => {
             let mut line = format!(
                 "the goal stopped. It cannot continue, {}",
                 cleanup_cause(left)
@@ -4324,13 +4314,13 @@ fn goal_step(goal: &Run, yours: &mut Vec<String>) -> Result<()> {
             }
             yours.push(line);
         }
-        Status::Stopped if paper_changed(&goal.state.note) => {
+        (Status::Stopped, None) if paper_changed(&goal.state.note) => {
             yours.push("the goal stopped. A person must put the paper back first.".to_owned());
         }
-        Status::Stopped => yours.push(format!(
+        (Status::Stopped, None) => yours.push(format!(
             "the goal stopped. To go on, say yes in the chat, or run `codeumbrella resume {id}`."
         )),
-        Status::Running | Status::Done => {}
+        (Status::Running | Status::Done, None) => {}
     }
     Ok(())
 }
