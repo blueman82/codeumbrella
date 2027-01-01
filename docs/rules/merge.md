@@ -24,9 +24,9 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - The first list of the merged PRs has the 5 PRs that changed last. More lists then get the PRs that merged after its newest merge time, until none is newer. GitHub has no sort by the merge time. (D222)
   - One last list gets the PRs with that time or a newer one. So comments do not hide the last merge. The limit: 6 or more merges in one second. (D222)
   - The step writes the checks and the missing checks of the commit into `github-checks`. (D134)
-  - At its start, it writes the field `error` into the line of the commit, if that line is there. A new result replaces the line. (D229)
-  - The new line has `error` after an error of `gh` for the list of merged PRs. The time limit does so too. After each other end with no result, the field stays. (D229)
-  - If the step cannot write the field, it moves the record to `github-checks.bad` and stops with an error. So no record that looks good stays. The next start moves it back. (D229)
+  - At its start, it writes the field `error` into the line of the commit, if that line is there. A new result replaces the line. (D230)
+  - The new line has `error` after an error of `gh` for the list of merged PRs. The time limit does so too. After each other end with no result, the field stays. (D230)
+  - If the step cannot write the field, it moves the record to `github-checks.bad` and stops with an error. So no record that looks good stays. The next start moves it back. (D230)
   - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
   - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
   - For `UNKNOWN`, the step waits and reads the field again. A different answer or an error of this read changes nothing. (D129)
@@ -42,12 +42,12 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - The folder has the name of the required check, and a file `command` with shell commands. With a file `image`, the check runs in Docker. Then a file `network` with the word `open` gives it a network. With no `image`, it runs in `sandbox-exec`, only with the line `macos_checks_let_worker_code_read_tokens: true`. A name that starts with a dot is not a check file.
   - `local-checks` in the run folder has the commit and `good`, `bad` or `late` for each check. `late` is bad: the check ran for more than 3600 seconds. `local-output/<name>.log` has the last 1000000 bytes of output.
   - Each result goes to GitHub as a commit status, and into the part `## Local checks` of the PR text.
-  - If GitHub possibly did not get each result, `local-checks` gets a line that starts with `error `. If the step cannot write it, it removes the record and stops with an error. (D229)
+  - If GitHub possibly did not get each result, `local-checks` gets a line that starts with `error `. If the step cannot write it, it removes the record and stops with an error. (D230)
   - A bad check goes to `repair` with the end of its output. After a repair with no new commit, it goes to `approval`. From `wait_for_joined_checks` it goes to `take_master` with the exit code 1. A fault of the setup has the exit code 5 and stops the run. A goal stops at a bad check of `check_goal_pr`, with no `repair`.
   - `merge` needs a good result of each check for the commit in `pushed`. The files of a check must be as at its run. It sends the results again directly before the merge. It stops at a merge queue.
-- `show_github_checks` and `wait_for_joined_checks` write a part `## Answers` into the PR text, if the machine checks gave the last tests answer. Its line is the name of the step, a colon and the log line. (D229)
-- `merge` writes the PR text again before it merges, if the machine checks gave the last answer to a question. The text has each such line one time and keeps the part about the checks. (D229)
-  - If GitHub refuses that text, `merge` stops with an error that has `PR text`. Nothing merges, and the next try can merge. An answer of the person or a chat changes no PR text. (D229)
+- `show_github_checks` and `wait_for_joined_checks` write a part `## Answers` into the PR text, if the machine checks gave the last tests answer. Its line is the name of the step, a colon and the log line. (D230)
+- `merge` writes the PR text again before it merges, if the machine checks gave the last answer to a question. The text has each such line one time and keeps the part about the checks. (D230)
+  - If GitHub refuses that text, `merge` stops with an error that has `PR text`. Nothing merges, and the next try can merge. An answer of the person or a chat changes no PR text. (D230)
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3`, the line `history` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `join_master`. With no file `pushed`, `same_master` examines only master. (D140)
   - `join_master` merges the new master into the commit in `pushed`, in `clean/joined`, and pushes it. It has `max_tries: 3` and the line `history`. In a run of a goal, it sets no version, and `copy_trial` sets it.
