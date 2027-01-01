@@ -47,6 +47,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A stopped run that can continue prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. A run that a cleanup stopped for good gets two different lines. If a folder stays, it gets three lines. (D209, D227)
 - A run with a refused work copy gets no `resume` line, also in the held text. Its error ends with `Start the task again in a new run.`, and `status` tells how. (D217)
 - An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D137)
+- The mark of a chat in `others.txt` of Hollis is no answer, no right and no proof. Only the person gives the authority to answer. No worker can write the mark: the settings files name the default folder. With a different `XDG_DATA_HOME`, only the usual limit of the sandbox applies. `tests/sheet/walls.rs` tests the walls of the workers. `tests/monitoring/first_screen.rs` tests that the mark gives no answer.
 
 ## Pushes and the clean copy
 

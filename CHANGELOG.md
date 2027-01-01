@@ -6,8 +6,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- A chat can write a mark for a run that it answers. Hollis then shows `A chat answers this` and gives you no card or signal for it. You can answer at each time. Run `./install.sh` again before a chat writes a mark.
+
 ### Changed
 
+- A chat has 60 minutes for its answer in Hollis, not 30. Then the question comes to you.
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
 - `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files. A stopped run that merged keeps them.
 - `codeumbrella stop` keeps the folders of a run that opens its PR at that time.

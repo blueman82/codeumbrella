@@ -14,7 +14,7 @@ const big = n => n >= 1e9 ? `${+(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${+
 export const usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), date = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 const kind = (col, unit) => /dollars/.test(col) || unit === 'currencyUSD' ? 'usd' : /tokens/.test(col) ? 'tok' : /seconds/.test(col) || unit === 's' ? 'sec' : unit === 'bytes' ? 'gb' : 'n';
 const FMT = { usd, tok: n => big(n) + ' tokens', sec: span, gb: n => `${Math.round(n / 2 ** 30).toLocaleString('en')} GB`, n: n => (+n.toFixed(1)).toLocaleString('en'), pc: n => Math.round(n * 100) + '%' };
-const WORDS = { Done: 'Merged', Stopped: 'Stopped', Running: 'At work', Waiting: 'Waits for you', unknown: 'Cause not known', error: 'An error', none: 'No wall was hit', no_start: 'Not allowed to start', null: 'No state recorded', claude: 'Claude', codex: 'Codex' };
+const WORDS = { Done: 'Merged', Stopped: 'Stopped', Running: 'At work', Waiting: 'Waits for an answer', unknown: 'Cause not known', error: 'An error', none: 'No wall was hit', no_start: 'Not allowed to start', null: 'No state recorded', claude: 'Claude', codex: 'Codex' };
 const model = m => /^claude-/.test(m) ? m.slice(7).replace(/^(\w)(\w+)-(\d+)-(\d+)/, (_, a, b, c, d) => `${a.toUpperCase()}${b} ${c}.${d}`) : m === 'none' ? 'No model' : m;
 
 // ---------- the charts that I know: question, plain name, the one sentence, the plain note. A chart that I do not know still shows.
