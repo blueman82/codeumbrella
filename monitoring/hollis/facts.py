@@ -11,7 +11,7 @@ DATABASE = SHARE + '/codeumbrella/metrics.db'
 EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which Prometheus also reads
 LIMIT = 30  # minutes: the time limit of one worker
 RINGS = 6   # active runs come first, and then the newest ones
-HOURS = 24  # a stopped task stays on the first screen this long after its stop, and a merged one this long after its start
+HOURS = 24  # a stopped task stays on the first screen this long after its stop, and a merged one this long after its start, or less when newer tasks use its position
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
 TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks', 'show_github_checks', 'wait_for_joined_checks')
 CHECKS = TROUBLE[-2:]  # these steps run the checks on this computer, if the sheet has the line `checks: local`

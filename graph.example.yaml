@@ -4210,18 +4210,49 @@ steps:
               | .[:100]
               | if test("\\S") then . else "no name" end;'
           # Gives the checks that the project has, as a JSON list. Such a check
-          # is on one of the last five merged PRs. It is also on each PR that
-          # merged after that one. So it is always on the newest of them, and each
-          # check of the newest one counts. GitHub has no sort by the merge time,
-          # so the list starts with the last change, and a merge is a change.
-          # Five other merged PRs that change after the last merge push it out of
-          # the list. With no clean copy, the branch is empty, and `gh` then
-          # gives the PRs of each branch.
+          # is on one of the last merged PRs. It is also on each PR that merged
+          # after that one. So it is always on the newest of them, and each check
+          # of the newest one counts. GitHub has no sort by the merge time.
+          #
+          # The first list starts with the last change, and a merge is a change.
+          # A comment is a change too, so comments on earlier PRs can push the
+          # last merge out of it. A comment cannot change a merge time. So the
+          # next lists have only PRs that merged after the newest time so far.
+          # They stop when no PR has a newer merge time.
+          #
+          # Two PRs can merge in the same second. So one last list has each PR
+          # with the newest merge time or later. Its PRs with the newest time
+          # count. A last list with no such PR is an error of `gh`. The checks of
+          # the newest PR of the first list count too.
+          #
+          # A limit: the last list has 5 PRs at the maximum. With no clean copy,
+          # the branch is empty, and `gh` then gives the PRs of each branch.
+          merged_prs() {
+            answer=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --search "$1" --limit 5 --json mergedAt,statusCheckRollup) || return 1
+            [ -n "$answer" ] || { echo "gh gave no list of the merged PRs" >&2; return 1; }
+            printf '%s\n' "$answer" | jq -ce 'if type == "array" then . else error("not a list") end'
+          }
           project_checks() {
             default=$(git symbolic-ref refs/remotes/origin/HEAD 2> /dev/null)
-            merged=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --search "sort:updated-desc" --limit 5 --json mergedAt,statusCheckRollup) || return 1
-            printf '%s\n' "$merged" | jq -ce '
-              (max_by(.mergedAt).statusCheckRollup // [])
+            merged=$(merged_prs "sort:updated-desc") || return 1
+            newest=$(printf '%s\n' "$merged" | jq -r 'map(.mergedAt // empty) | max // empty') || return 1
+            last='[]'
+            if [ -n "$newest" ]; then
+              while :; do
+                later=$(merged_prs "merged:>$newest sort:updated-desc") || return 1
+                later=$(printf '%s\n' "$later" | jq -r --arg t "$newest" 'map(.mergedAt // empty | select(. > $t)) | max // empty') || return 1
+                [ -n "$later" ] || break
+                newest=$later
+              done
+              last=$(merged_prs "merged:>=$newest sort:updated-desc") || return 1
+            fi
+            printf '%s\n' "$merged" "$last" | jq -sce --arg t "$newest" '
+              .[0] as $first
+              | (.[1] | map(select((.mergedAt // "") >= $t))) as $late
+              | if $t != "" and ($late | length) == 0 then error("gh does not give the last merged PR") else . end
+              | ($late | map(.mergedAt) | max) as $top
+              | [($first | max_by(.mergedAt)), ($late[] | select(.mergedAt == $top))]
+              | map(.statusCheckRollup // []) | add // []
               | map({name: (.name // .context // "" | tostring), workflow: (.workflowName // "" | tostring)})
               | unique'
           }
