@@ -968,7 +968,7 @@ steps:
   # correction, so you see it at the tests question. An error or its time limit
   # gives such a result too. After a bad `attack_plan_4`, no fresh look comes.
   #
-  # A plan gets 5 attacks at the maximum, with the fresh look. The steps go in
+  # A plan gets 6 attacks at the maximum, with the fresh look. The steps go in
   # one line, with no path back. Thus the workers cannot go in a circle.
   #
   # For a faster run, remove the checks. Then the `on_bad` line of each attack
@@ -976,7 +976,8 @@ steps:
   # step after the check. You can also remove `before_fresh_attack`,
   # `fresh_attack`, `correct_plan_4` and `attack_plan_5`. Then change each
   # `next: before_fresh_attack` to `next: ste_check_plan`. Without these steps,
-  # the command `skip_if` of `look_at_tests` always gives the question.
+  # the command `skip_if` of `look_at_tests` always gives the question. Also
+  # remove the name of each removed step from both `reset_tries` lists.
   #
   # One check of the attacker uses the code from before the build. It looks for
   # a paper test that is good before the code is written. For this check, the
@@ -1326,10 +1327,10 @@ steps:
                 [.[] | select(.step // "" | test($steps))] as $new
                 | if $new == [] then "" else
                     [$new[] | select(.step == "fresh_attack")
-                     | counts("^Fresh attack: serious (?<n>[0-9]+), small [0-9]+\\s*$")[].n
+                     | counts("^Fresh attack: serious (?<n>[0-9]{1,6}), small [0-9]+\\s*$")[].n
                      | tonumber] as $serious
                     | [$new[] | select(.step != "fresh_attack")
-                       | counts("^Attack check: confirmed [0-9]+, not correct (?<n>[0-9]+), not known [0-9]+, changed weight (?<w>[0-9]+)\\s*$")[]
+                       | counts("^Attack check: confirmed [0-9]+, not correct (?<n>[0-9]{1,6}), not known [0-9]+, changed weight (?<w>[0-9]{1,6})\\s*$")[]
                        | (.n, .w) | tonumber] as $changed
                     | "\($serious | add // 0) \($changed | add // 0)"
                   end' "$d/log.jsonl" 2>/dev/null) || state=

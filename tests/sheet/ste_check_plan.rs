@@ -864,3 +864,41 @@ fn the_claude_planner_keeps_its_wall_against_a_shell() {
     let bash = |a: &Value| a.as_str().is_some_and(|s| s.starts_with("Bash"));
     assert!(!allow.iter().any(bash), "{allow:?}");
 }
+
+// The two numbers of the new steps of the plan.
+
+/// A worker writes its counts, so a count can be too large for the shell. Such
+/// a line adds nothing, and the step does not fail.
+#[test]
+fn a_huge_count_of_a_worker_does_not_stop_the_step() {
+    let dir = folder();
+    let huge = "99999999999999999999";
+    let found = format!("Fresh attack: serious {huge}, small 0");
+    let checked = format!(
+        "Attack check: confirmed 0, not correct {huge}, not known 0, changed weight {huge}"
+    );
+    let log = [
+        entry("fresh_attack", false, &found),
+        entry("check_attack", false, &checked),
+        entry("fresh_attack", false, "Fresh attack: serious 2, small 0"),
+    ];
+    let log: String = log.iter().map(|line| format!("{line}\n")).collect();
+    for n in 0..30 {
+        let run = dir.join(format!(".codeumbrella/runs/run-9{n}"));
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join("state.json"), r#"{"status":"Done"}"#).unwrap();
+        fs::write(run.join("log.jsonl"), &log).unwrap();
+    }
+    let graph = common::default_sheet();
+    let words: Vec<String> = graph.step(STEP).unwrap().run[0]
+        .iter()
+        .filter(|word| *word != "{ste}")
+        .map(|word| word.replace("{run}", "run-1"))
+        .collect();
+    let mut command = Command::new(&words[0]);
+    let out = common::output(command.args(&words[1..]).current_dir(&dir));
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let want = "found 60 serious faults. The checker called 0 problems";
+    assert!(said.contains(want), "{said}");
+}
