@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- At the tests question, you can say what must change in plain words. The chat and Hollis then pick yes or no, and tell you why. For a merge, your clear yes stays necessary. Run `./install.sh` again.
+
 ### Added
 
 - The block `ask_person` of the sheet lets machine checks answer the tests question, the PR question or the two. By default you get each question. Machine checks do not find each fault. Update the command, then use `codeumbrella init --update`.

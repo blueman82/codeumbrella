@@ -161,6 +161,7 @@ How Hollis acts:
 - The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. `guard.py` refuses a change there, and it refuses the commands that start, stop or clean a run.
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.
+- At the tests question, you can say what must change with no yes or no. A small new point goes with a yes, and a correction goes with a no. The card shows the picked answer and the cause. At a merge, only a clear yes of you is a yes.
 - For an answer that names you, Hollis writes your press into `pressed.jsonl` in the run folder. The factory accepts that record as the proof of your words. The record counts only for the question on the card. After you install a new version of the factory, start Hollis again. If Hollis cannot write it, Hollis sends nothing and tells you the cause.
 - Say `Clean the search box` to remove the work files of one task that is complete or stopped. A stopped task cannot go on after that, unless the factory recorded the merge of its PR before it stopped. Then it can do its last steps. Its record stays.
 - Say `Start a goal` and tell the goal. The card shows its text, because a goal becomes a group of tasks and can use a lot of money.
