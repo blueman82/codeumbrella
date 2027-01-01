@@ -6,8 +6,8 @@ import { STREAMS, boxHeight, headText } from './first.js';
 const smooth = THREE.MathUtils.smoothstep, K = 3.2, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
 export const TINT = ['#5fc9ff', '#a99bff', '#6fe0e8', '#7f8dff', '#c79bff', '#9fb8d8']; // one colour for each project
 
-// The pixels below the names and the small list on a wide page, for the history.
-const FOOT = 176;
+// On a wide page, the history has the pixels below FOOT, and the names at the right start at TOP.
+const FOOT = 176, TOP = 76;
 
 // ---------- the light of one task: threads, dots that go along them, and a head
 const PATH = `uniform vec3 uA; uniform vec4 uB; uniform vec3 uC; uniform float uT, uHead, uDam, uDim, uFade, uGap, uTall, uBase; uniform vec3 uCol;
@@ -122,8 +122,8 @@ export function streams(h) {
   function label() {
     const L = [], R = [], W = V.w; for (const t of S) { const left = t.p < Q1 + .01, [x, y] = at(left ? .035 : clamp(t.u.uHead.value, Q1 + .02, (Q1 + Q2) / 2), t), side = V.cx + Math.sqrt(Math.max(0, V.r ** 2 - (y - V.cy) ** 2)); /* the name goes with the light, and never on the ball */ t.h ||= t.tag.offsetHeight; (left ? L : R).push({ t, x: left ? 28 : Math.min(W - 262, Math.max(x + 30, side + 16)), y: left ? y - t.h - (t.mood === 'ask' ? 32 : 20) : y - t.h / 2 }); }
     // The small list takes the lower part of the right side, and the names end above it. It also stays above a question that gets to it.
-    let under = 0; if (h.narrow() || small.hidden) small.style.bottom = small.style.maxHeight = ''; else { const lift = F.asks.length && gate.offsetLeft + gate.offsetWidth / 2 > small.offsetLeft ? Math.max(0, V.h - gate.offsetTop - (FOOT - 8)) : 0; small.style.bottom = `${FOOT + lift}px`; small.style.maxHeight = `${boxHeight(V.h - FOOT - 76 - lift, R.length)}px`; under = lift + small.offsetHeight + 4; }
-    for (const l of [L, R]) { const space = V.h - (l === L ? 300 : 252 + under), one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - FOOT - (l === L ? 48 : under); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    const free = V.h - FOOT - TOP; let under = 0; if (h.narrow() || small.hidden) small.style.bottom = small.style.maxHeight = ''; else { const lift = F.asks.length && gate.offsetLeft + gate.offsetWidth / 2 > small.offsetLeft ? Math.max(0, V.h - gate.offsetTop - (FOOT - 8)) : 0; small.style.bottom = `${FOOT + lift}px`; small.style.maxHeight = `${boxHeight(free - lift, R.length)}px`; under = lift + small.offsetHeight + 4; }
+    for (const l of [L, R]) { const cut = l === L ? 48 : under, space = free - cut, one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : TOP; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - FOOT - cut; for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
     const top = F.asks.length ? gate.offsetTop : 1e4, side = gate.offsetLeft + gate.offsetWidth / 2 + 14; for (const q of R) if (q.y + q.t.h > top) q.x = clamp(Math.max(q.x, side), q.x, W - 262); // a name never lies on the question
     for (const { t, x, y } of [...L, ...R]) { t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const under = F.drawer && x > W / 2; /* an open list lies over the names at the right */ t.tag.style.visibility = under ? 'hidden' : ''; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
   }
