@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Checks a paper or a document while a Claude worker writes it.
 
-`src/claude.rs` puts this text into the hook of a worker. The hook runs with
+`src/engine.rs` puts this text into the command of the hook that
+`src/claude.rs` gives to a worker. The hook runs with
 no sandbox, so it trusts nothing that the worker wrote. The words are the run
 folder and the file that counts the reports. Then come the papers that the
 step writes, the word `documents` or an empty word, and the words of the
