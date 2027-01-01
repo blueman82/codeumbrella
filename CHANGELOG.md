@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.
+
 ### Fixed
 
 - A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
