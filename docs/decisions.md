@@ -4488,7 +4488,7 @@ The time limit:
 The corrections of the task:
 
 - Each change that `git status` shows is unsaved work, also in a file that the merge does not change. The permission is not for such a folder.
-- A goal task adds no line `Needs:` and updates nothing.
+- A task of a goal with the block `conductor` adds no line `Needs:` and updates nothing.
 - `--no-squash`, and new values for `branch.<name>.mergeOptions` and `pull.twohead`, keep the settings from a different merge.
 - `--refmap=` keeps a second `remote.origin.fetch` line from moving a local branch.
 - The command looks for the merge commit in `HEAD` at its end.

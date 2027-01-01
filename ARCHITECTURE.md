@@ -39,7 +39,7 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 - A worker can read the tests paper, but it cannot change it. The builder and the checker cannot write to the papers folder.
 - The supervisor compares each paper with its fingerprint before each step.
 - The workers write in a copy of the project in the `work` folder of the run. A run changes the project folder only after a merge, and only forward on the default branch.
-- After status Done of a task, the project folder has the code. If the note names `git pull`, the person runs it. The code of a goal task comes with the last PR of the goal. The run folder then has no `work` and no `clean` copy.
+- After status Done of a task, the project folder has the code. If the note names `git pull`, the person runs it. A goal with the block `conductor` is different. The code of its tasks comes with its last PR. The run folder then has no `work` and no `clean` copy.
 - A worker can write to the `.git` folder of its copy. Thus the supervisor gets the work into a clean copy before the push.
 - A Claude worker uses only the settings of its role, not the settings of the project.
 

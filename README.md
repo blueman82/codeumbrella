@@ -217,7 +217,7 @@ Then six commands start the next task at their end, while fewer than 2 runs are 
 - After a restart of the computer, type `codeumbrella queue`. It repairs the dead runs.
 - After each merge into your default branch, the factory updates that branch in the project folder. It does not do this on a different branch, or with unsaved work.
 - The note of the run then has a line about that folder. Run `git pull`. If `codeumbrella queue` shows a free position, then run `codeumbrella run --next`.
-- A task with a line `Needs:` waits until your project folder has the merge. A run from the queue adds this line to its follow-up tasks. A goal task adds none.
+- A task with a line `Needs:` waits until your project folder has the merge. A run from the queue adds this line to its follow-up tasks. A task of a goal with the block `conductor` adds none.
 
 You can also give a list of goals. Put one text file for each goal into `.codeumbrella/goals/`. The file name sets the sequence. Start the first one with `codeumbrella goal --next`. After a complete goal, the next goal starts by itself, and it waits for your yes to its tasks.
 
@@ -256,7 +256,7 @@ If a folder stays, `clean` and `stop` name it in a line `Not cleaned:`. For a st
 - The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check. GitHub starts no checks for a PR with a merge `conflict`. Then the note names the `conflict`, and the chat makes no such offer.
 - With `checks: local`, the chat also makes no offer to run the full check.
 - The workers write in a copy in the run folder. After a merge, the factory only moves your default branch forward to the merged code.
-- After status Done of a task, your project folder has the code. If the note of the run names `git pull`, run it. A task of a goal is different, because its code comes with the last PR of the goal. The step `clean_up` removed the copies of the run. Its record stays.
+- After status Done of a task, your project folder has the code. If the note of the run names `git pull`, run it. A task of a goal with the block `conductor` is different. Its code comes with the last PR of that goal. The step `clean_up` removed the copies of the run. Its record stays.
 
 You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
 

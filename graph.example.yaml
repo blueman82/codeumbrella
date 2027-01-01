@@ -5777,8 +5777,9 @@ steps:
       # to date with the merge, so the next task starts from the newest code.
       # It always gives the exit code 0. When the folder does not get the merge,
       # it writes one line into the file `done-note` of the run folder, and the
-      # note of the Done run shows that line. A task of a goal merges into the
-      # trial branch, so the command does nothing for it.
+      # note of the Done run shows that line. A task of a goal with the block
+      # `conductor` merges into the trial branch, so the command does nothing
+      # for it.
       - - sh
         - -c
         - |
@@ -6069,7 +6070,8 @@ steps:
   #
   # Each task gets a last line `Needs:` with the queue file name of this run.
   # So it waits until the project folder has the merge. A run that did not
-  # come from the queue adds no line, and a task of a goal adds none. (D235)
+  # come from the queue adds no line. A task of a goal with the block
+  # `conductor` also adds none. (D235)
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
   # file of the queue. `ln` makes a name only if no file has it, in one
@@ -6175,8 +6177,9 @@ steps:
           done
           if [ ! -d "$d" ]; then
             # The queue file name of this run, or nothing. A task of a goal
-            # gets none, and so does a name that `codeumbrella queue` cannot
-            # find in a line `Needs:`. A bad line of the events does not count.
+            # with the block `conductor` gets none. A name that `codeumbrella
+            # queue` cannot find in a line `Needs:` also gives none. A bad line
+            # of the events does not count.
             name=
             if [ -z "$(jq -r '.goal // empty' ".codeumbrella/runs/{run}/state.json" 2> /dev/null)" ]; then
               name=$(jq -rRn '

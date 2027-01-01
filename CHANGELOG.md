@@ -8,7 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- After each merge, the factory updates your default branch in the project folder. It does not do this on a different branch or with unsaved work, and the note then tells you. A follow-up task of a queue run waits for the merge. A goal task adds no such wait. Install the new command first, and then use `codeumbrella init --update`. With an earlier sheet, `git pull` stays necessary.
+- After each merge, the factory updates your default branch in the project folder. It does not do this on a different branch or with unsaved work, and the note then tells you. A follow-up task of a queue run waits for the merge. A task of a goal with the block `conductor` adds no such wait. Install the new command first, and then use `codeumbrella init --update`. With an earlier sheet, `git pull` stays necessary.
 
 ## [0.42.1] - 2027-01-01
 

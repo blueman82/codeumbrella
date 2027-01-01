@@ -83,7 +83,7 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - After 60 minutes, the run stops. `resume` waits 60 minutes more and starts no second merge.
   - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
 - A second command of `wait_for_merge` and `wait_for_goal` then updates the default branch in the project folder. It comes after `unlock`, so the run has no `merge.lock` in the update. (D235)
-  - A task of a goal updates nothing in the project folder. On this page, `default branch` means the trial branch for such a task, and the person's folder does not get it. (D235)
+  - A task of a goal with the block `conductor` updates nothing in the project folder. On this page, `default branch` means the trial branch for such a task, and the person's folder does not get it. (D235)
   - With the merge commit in `HEAD`, it does nothing. It works only on the default branch with no change that `git status` shows. It looks for the two a second time, directly before the merge. (D235)
   - It gets only the default branch from `origin` and uses `git merge --ff-only`. The fetch has a limit of 120 seconds. At the limit, the command ends the fetch and each command that it started. (D235)
   - It always gives the exit code 0. An update that cannot happen gives one line in the file `done-note`, and the run is Done. (D235)
