@@ -75,6 +75,18 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A step that waits for the merge lock has no position. `wait_for_joined_checks` frees the position before `merge` gets the merge lock. So two runs cannot wait for each other with no end. (D193)
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
+- The sheet can have one top-level block `busy`. The default sheet has none. (D156)
+  - `max_load` is a number above 0. A step waits while the load of the last minute is above it. (D156)
+  - `max_wait_minutes` is a number above 0 and not above 1440. After this time, the step starts also with a high load, and one line tells it. (D156)
+  - `no_wait` is an optional list of steps that do not read the load. A name that is not a step is an error. (D156)
+  - `no_wait` does not change the wait for the position. (D156)
+  - Command steps, worker steps and the parts of a fan read the load. A person step, a step of the type `runs` and the inspector do not. (D156)
+  - Before a wait, the step starts after one bad read of the load. During a wait, it starts after three bad reads, one after the other. (D156)
+  - There are two waits. The first is for the load, and the second is for the position of `one_at_a_time`. (D156)
+  - A run does not hold the position while it waits for the load. After a wait for the position, the step reads the load again. With a high load, it gives the position back. (D156)
+  - `max_wait_minutes` counts all waits for the load of one start. The wait for the position has no maximum. (D156)
+  - The two waits do not count in the time of the step. (D156)
+  - The file `waits_for_position` in the run folder has one line for each step that waits. The line has the cause `load` or `position`. The events `waits` and `took_position` have the same cause in the field `why`. (D156)
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The good runs before and after it count together, and they must run the full part of the test command. A bad run of a target that exists stays bad. (D154, D158)
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command of Claude that stops at a time limit is no result. It is not a good run, and it is not a bad test. (D198)
   - A stop has the exit code 143, and the second line of its result starts with `Command timed out after `. The exit code 143 of Codex stays bad. (D198)
@@ -211,6 +223,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
 - The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
 - `check_no` has `max_tries: 3`, and `build` has `max_tries: 6`. After the third bad result, `build` works one more time. Then the run stops at `check_no`.
+- `work_was_done` has `on_bad_exit: 1`. A refusal of its look for links has the exit status 2 and stops the run. (D221)
 - `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. With a new commit, only the commits of `build` and `simplify` count.
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.

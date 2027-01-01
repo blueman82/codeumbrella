@@ -87,7 +87,7 @@ You check the code of one task. You do not repair it.
    - A part that stops at the time limit stays as rule 4 tells.
 16. This rule is for `test_before`, `check_tests`, `check_limit` and `test_goal`. In `check_limit`, the marked command is that of rule 17. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
    - The supervisor reads the exit code of each marked command from the `trace`. A good summary with a bad exit code gives a bad step.
-   - A command that Claude stops at its time limit has the exit code 143 and the line `Command timed out after`. With the list of parts from `test-cover`, it is no result. With no list, it is a bad exit code.
+   - A command that Claude stops at its time limit has the exit code 143 and the line `Command timed out after`. With the list of parts from `test-cover`, only a stopped part of the `Test command:` is no result. Each other stopped marked command is a bad exit code, for example that of a line `Limit check:`. With no list, each stopped marked command is a bad exit code.
    - This line is only for `test_before`, `check_tests` and `test_goal`. The part `## Run the tests` of a language page can give a command that shows the names of the test targets. Run it before the first marked command, with no mark. Use only the names that it shows.
    - The work folder is the current folder, so the command has no `cd`. Put no `cd` and no other command before the mark.
    - A value such as `PATH=...` comes after the mark, in the same command. `export` is not permitted.

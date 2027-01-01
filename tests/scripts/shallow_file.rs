@@ -1,6 +1,8 @@
-//! Tests of `scripts/set-version` with a file `.git/shallow` of a worker. Git
-//! reads a commit in that file as a commit with no parent, so a merge looks
-//! like a usual commit. They use the actual git. No worker, no network.
+//! Tests of `scripts/set-version` with a file of a worker that hides a merge
+//! from git. Git reads a commit in `.git/shallow` as a commit with no parent,
+//! so a merge looks like a usual commit. A commit graph is a file of git with
+//! the parents of each commit, and an incorrect one can leave out a parent.
+//! They use the actual git. No worker, no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -30,6 +32,9 @@ const TWO: &str = "A list and its box do not overlap each other.";
 
 /// The one text of a good correction.
 const DECIDED: &str = "A list, its box and a button do not overlap.";
+
+/// The position in a commit graph that means: this commit has no such parent.
+const NO_PARENT: [u8; 4] = [0x70, 0, 0, 0];
 
 /// A changelog with this entry between two others.
 fn log(entry: &str) -> String {
@@ -102,13 +107,40 @@ impl Project {
         self.git(&["rev-parse", "HEAD"])
     }
 
+    /// The merge commits of the run that git finds with no protection.
+    fn merges(&self) -> String {
+        let range = format!("{MASTER}..HEAD");
+        self.git(&["log", "--merges", "--format=%H", &range])
+    }
+
     /// Writes these commits into the file `.git/shallow`, as a worker can do.
     fn hide(&self, commits: &[String]) {
         let text = commits.join("\n") + "\n";
         self.put(".git/shallow", &text);
-        let range = format!("{MASTER}..HEAD");
-        let seen = self.git(&["log", "--merges", "--format=%H", &range]);
+        let seen = self.merges();
         assert_eq!(seen, "", "the file does not hide the merge from git");
+    }
+
+    /// Writes a commit graph that gives the merge only its first parent, as a
+    /// worker can do. The entry of a commit has its tree, and then the
+    /// positions of its two parents with 4 bytes each.
+    fn hide_with_graph(&self) {
+        self.git(&["commit-graph", "write", "--reachable"]);
+        let name = format!("{}^{{tree}}", self.merge[0]);
+        let hex = self.git(&["rev-parse", &name]);
+        let byte = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16);
+        let bytes = (0..hex.len()).step_by(2).map(byte);
+        let tree: Vec<u8> = bytes.map(Result::unwrap).collect();
+        let path = self.work.join(".git/objects/info/commit-graph");
+        let mut graph = fs::read(&path).unwrap();
+        let found = graph.windows(tree.len()).position(|w| w == tree);
+        let second = found.expect("no entry of the merge") + tree.len() + 4;
+        graph[second..second + 4].copy_from_slice(&NO_PARENT);
+        // Nobody can write into the file that git makes.
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, graph).unwrap();
+        let seen = self.merges();
+        assert_eq!(seen, "", "the graph does not hide the merge from git");
     }
 
     /// Starts the script with these words. It must give this exit code.
@@ -152,4 +184,25 @@ fn a_shallow_file_does_not_make_a_good_correction_bad() {
     project.gives(0, &[LOOK, merge]);
     project.hide(&project.merge[..1]);
     project.gives(0, &[LOOK, merge]);
+}
+
+/// Git reads the last commit of a range from its object, not from the graph.
+/// So one more commit comes after the merge. It does not change the changelog.
+#[test]
+fn an_incorrect_commit_graph_hides_no_merge_from_the_script() {
+    let project = Project::new();
+    let text = fs::read_to_string(project.work.join(LOG)).unwrap();
+    project.put("later.txt", "one\n");
+    project.commit(&text);
+    assert_eq!(project.merges(), project.merge[0], "the setup");
+    let want = format!("{ERROR}{}", project.merge[0]);
+    for with_graph in [false, true] {
+        if with_graph {
+            project.hide_with_graph();
+        }
+        for (code, more) in STARTS {
+            let error = project.gives(code, more);
+            assert!(error.contains(&want), "graph {with_graph}: {error}");
+        }
+    }
 }
