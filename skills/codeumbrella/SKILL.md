@@ -5,7 +5,7 @@ description: Give a task to the codeumbrella software factory, show its question
 
 # Codeumbrella
 
-Codeumbrella is a terminal command. It does one task with workers, and it stops two times for the person. A goal with the block `conductor` stops for its list and for its PR.
+Codeumbrella is a terminal command. It does one task with workers, and by default it stops two times for the person. The block `ask_person` of the sheet can let machine checks answer. A goal with the block `conductor` stops for its list and for its PR.
 
 You are the window between the person and that command. You do not do the task. You do only the work by hand in "Work that is not in the run". You also make the links of step 9 of "Before the first command".
 
@@ -253,7 +253,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - Tell the person each line with `STE note:` too. Such a line names a violation in the paper `lessons`. Correct the paper `lessons` only on the word of the person.
 - At each question, tell the person the task of the run. The note starts with the first line of the task, and then the run id.
 - `codeumbrella status` with no run id shows the oldest question first, if two or more runs wait. Its line `Waiting:` gives the count of the other questions. Tell the person how many other questions wait.
-- Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The person then sees the tests again. The PR stays open.
+- Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The tests question then comes again. The PR stays open.
 - A text of a yes at `approval` gets to a worker only after a `conflict`. A necessary correction at `approval` is a no. The person says that no, and you send it.
 - A small correction at `look_at_tests` can go with a yes. A correction of the plan or of a test at `look_at_tests` is a no.
 - If the person gives only a correction, get a clear yes or no from the person first.
@@ -350,7 +350,7 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 ## The queue
 
 - This point is for a sheet with no line `auto_start`. After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
-- The new run stops at `look_at_tests`, as each run does. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
+- By default, the new run stops at `look_at_tests` for the person. The block `ask_person` can let machine checks answer. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
 - `codeumbrella queue` can show a line `Not started: <run id>`, also with an empty queue. That run has a task and did no step. Run `codeumbrella status <run id>` and tell the person. Run `requeue` or `resume` for that run only after a yes.
 - After the task of a run went back to the queue, `resume` cannot continue that run. With no line `auto_start`, start the task with `run --next`.
 - Use `codeumbrella requeue <run id> --not-merged` only after the person says that the PR did not merge.
