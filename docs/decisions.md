@@ -3811,32 +3811,6 @@ This change ends or changes these sentences:
 
 Rule: `docs/rules/safety.md`, the lines with the mark D216.
 
-## D217. The guides tell what the factory does today, and a tick needs a proof
-
-Date: 1 January 2027.
-
-The cause: checkers and an expert noted sentences in the guides and rules that were not complete or not correct. One of them let each line of the log prove a sentence of the PR text. So the summary of an earlier worker could give a tick for a claim that the diff does not show.
-
-The three designs for the proof:
-
-- The page of the writer names the log lines that are a proof. We use this one, because it is small, and a correct fact of the log keeps its tick.
-- Only the diff is a proof. We rejected it, because then a sentence about an answer or a result of a command step gets no tick.
-- A new command step compares the sentences. We rejected it, because no command can read the meaning of a sentence.
-
-The known limit: a correct sentence that only a worker tells stays an open item for the person. An `order` of Hollis then waits for the person.
-
-This change ends these sentences:
-
-- `docs/rules/versions.md`: "Its number must be the next free number."
-- `roles/writer.md`: "A sentence counts for the mark if the diff or the log shows it."
-- `roles/writer.md`: "The last item keeps `[ ]` for a sentence that the diff and the log do not show."
-- `roles/checker.md`: "With the list of parts from `test-cover`, it is no result."
-- `roles/checker.md`: "With no list, it is a bad exit code."
-- `skills/codeumbrella/SKILL.md`: "Thus a quote in the task text cannot break the command."
-- The comment of `write_pr` in `graph.example.yaml`: "It is an open item of the checklist only if the log also does not show it."
-
-Rule: `roles/writer.md`, rule 7. `roles/checker.md`, rule 16. `docs/rules/versions.md`, the line with the mark D217. `skills/codeumbrella/SKILL.md`. The comment of `write_pr` in `graph.example.yaml`.
-
 ## D217. The other git steps of a task look for links too
 
 Date: 1 January 2027.
@@ -3960,3 +3934,29 @@ This change ends these sentences:
 - D216: "A chat message from an earlier question of the same run counts, as D212 tells."
 
 Rule: `docs/rules/safety.md`, the line with the mark D219.
+
+## D220. The guides tell what the factory does today, and a tick needs a proof
+
+Date: 1 January 2027.
+
+The cause: checkers and an expert noted sentences in the guides and rules that were not complete or not correct. One of them let each line of the log prove a sentence of the PR text. So the summary of an earlier worker could give a tick for a claim that the diff does not show.
+
+The three designs for the proof:
+
+- The page of the writer names the log lines that are a proof. We use this one, because it is small, and a correct fact of the log keeps its tick.
+- Only the diff is a proof. We rejected it, because then a sentence about an answer or a result of a command step gets no tick.
+- A new command step compares the sentences. We rejected it, because no command can read the meaning of a sentence.
+
+The known limit: a correct sentence that only a worker tells stays an open item for the person. An `order` of Hollis then waits for the person.
+
+This change ends these sentences:
+
+- `docs/rules/versions.md`: "Its number must be the next free number."
+- `roles/writer.md`: "A sentence counts for the mark if the diff or the log shows it."
+- `roles/writer.md`: "The last item keeps `[ ]` for a sentence that the diff and the log do not show."
+- `roles/checker.md`: "With the list of parts from `test-cover`, it is no result."
+- `roles/checker.md`: "With no list, it is a bad exit code."
+- `skills/codeumbrella/SKILL.md`: "Thus a quote in the task text cannot break the command."
+- The comment of `write_pr` in `graph.example.yaml`: "It is an open item of the checklist only if the log also does not show it."
+
+Rule: `roles/writer.md`, rule 7. `roles/checker.md`, rule 16. `docs/rules/versions.md`, the line with the mark D220. `skills/codeumbrella/SKILL.md`. The comment of `write_pr` in `graph.example.yaml`.

@@ -52,7 +52,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The person decides if one side has no text for the entry, for example after a removal. The person corrects `CHANGELOG.md`, commits it and uses `codeumbrella resume`. (D178)
 - After a merge by hand, the person starts `scripts/set-version` and looks at `CHANGELOG.md` before the push. (D174)
 - `join_master` accepts a new decision number after a proof, so you get no second PR question. (D189)
-- A decision of the run has a heading that master and the merge base do not have. It gets a new number only if a decision of master has its number. That new number is the next free number. A decision with a free number keeps it, and `join_master` refuses a change of that number. (D189, D217)
+- A decision of the run has a heading that master and the merge base do not have. It gets a new number only if a decision of master has its number. That new number is the next free number. A decision with a free number keeps it, and `join_master` refuses a change of that number. (D189, D220)
 - A line of the run about the decision of master also gets the new number. The proof accepts this. (D167, D189)
 - A mark below `tests/` keeps the earlier number. The PR text, the paper `lessons` and the follow-up tasks keep it too. (D189)
 - The output of `join_master` ends with the new numbers, for example `New decision numbers: D2 -> D4.` (D189)
