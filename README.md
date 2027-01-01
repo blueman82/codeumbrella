@@ -244,7 +244,9 @@ You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
 
 The workers also refuse a new mark that turns a check off. To give a permission, name the mark or the version in one of those files. You can also name it in your answer at the tests question or the PR question. There you can also give the release date of a version. Start such an answer with `The person gave this yes.` or `The person gave this no.`
 
-The command `codeumbrella answer` looks for the words after such a start in your Claude chats of the project. A press in Hollis also counts. Only full sentences from the time of the run count. A message in Claude Desktop counts, but a Codex chat is no proof. Words after `/codeumbrella` are no proof, so type them in a message with no chat command. With no proof, the command refuses the answer, also in a terminal.
+The command `codeumbrella answer` looks for the words after such a start in your Claude chats of the project. A press in Hollis also counts. Only full sentences from the time of the run count. A message in Claude Desktop counts, but a Codex chat is no proof. A message in Claude Desktop is no proof if Claude marks it as not typed. An example is the prompt of a proposed task.
+
+Words after `/codeumbrella` are no proof, so type them in a message with no chat command. With no proof, the command refuses the answer, also in a terminal.
 
 After a refusal in a terminal, type the words in a Claude chat in the project folder. Then send the answer again. You can also send the text with no such start, but then it gives no permission.
 

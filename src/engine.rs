@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{ErrorKind, Read as _, Write as _};
+use std::io::{ErrorKind, Read as _, Seek as _, Write as _};
 use std::iter::successors;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -879,6 +879,84 @@ pub(crate) const SCHEMA: &str = r#"{"type":"object","properties":{"ok":{"type":"
 /// The advice for a role file that is not there.
 pub(crate) const INIT: &str = "Run `codeumbrella init --update`.";
 
+/// Reads the rules page of a job, and the settings file of the role with the
+/// ending `end`. Gives the page, the path of the settings file and its text.
+pub(crate) fn role_files(rules: &Path, end: &str) -> Result<(String, PathBuf, String)> {
+    let page = fs::read_to_string(rules)
+        .with_context(|| format!("cannot read the rules page {}. {INIT}", rules.display()))?;
+    let path = rules.with_extension(end);
+    let settings = fs::read_to_string(&path)
+        .with_context(|| format!("cannot read the settings {}. {INIT}", path.display()))?;
+    Ok((page, path, settings))
+}
+
+/// Starts the worker `command` in the work copy, and waits until it ends. The
+/// output goes into `trace` and the errors into `err`. The worker gets `text`
+/// at its standard input. Gives the exit status and the time, as `wait` does.
+pub(crate) fn run_worker(
+    command: &mut Command,
+    job: &Job,
+    [trace, err]: [&Path; 2],
+    text: &str,
+    limit: Duration,
+) -> Result<(ExitStatus, f64)> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let child = command
+        // The worker does not get the GitHub token of the person.
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_TOKEN")
+        .envs(hook_env(job.rules, trace, limit))
+        .current_dir(job.dir.join("work"))
+        .stdout(fs::File::create(trace)?)
+        .stderr(fs::File::create(err)?)
+        .stdin(prompt_input(trace, text)?)
+        .spawn()
+        .with_context(|| format!("cannot start the {name} command"))?;
+    wait(child, limit, trace, job.dir)
+}
+
+/// Opens the worker's standard input without using a command argument.
+fn prompt_input(trace: &Path, text: &str) -> Result<fs::File> {
+    let path = trace.with_extension("prompt.tmp");
+    let mut input = fs::File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .context("cannot open the worker prompt")?;
+    // Unlink the file before writing so a stop leaves no prompt file.
+    fs::remove_file(&path).context("cannot unlink the worker prompt")?;
+    input
+        .write_all(text.as_bytes())
+        .context("cannot write the worker prompt")?;
+    input.rewind().context("cannot rewind the worker prompt")?;
+    Ok(input)
+}
+
+/// The script of the paper hook. It is a part of the factory.
+const PAPER_HOOK: &str = include_str!("../scripts/paper-hook");
+
+/// The shell command of the paper hook. For the builder, the hook also checks
+/// each `.md` file of the work copy.
+pub(crate) fn paper_command(job: &Job, project: &Path, trace: &Path) -> String {
+    let run = project.join(job.dir);
+    let count = project.join(trace).with_extension("reports");
+    let (project, run) = (project.to_string_lossy(), run.to_string_lossy());
+    let (count, writes) = (count.to_string_lossy(), job.writes.join(","));
+    let documents = if is_builder(job.rules) {
+        "documents"
+    } else {
+        ""
+    };
+    let words = [PAPER_HOOK, &run, &count, &writes, documents].into_iter();
+    format!(
+        "cd {} && exec python3 -I -B -c {}",
+        quoted([&*project]),
+        quoted(words.chain(job.ste.iter().map(String::as_str)))
+    )
+}
+
 /// `text` with no copy from `<tag id="…">` to `</tag id="…">` with the same
 /// id. With no end mark, all text after the start goes. A line end takes the
 /// position of each copy, so no sentence goes across it.
@@ -958,6 +1036,25 @@ pub(crate) fn list_files(dir: &Path, ext: &str, top: bool, found: &mut Vec<Chat>
     }
 }
 
+/// The files with the ending `ext`, one folder below the folder `below` of a
+/// settings folder of the person. That folder is the environment value
+/// `value`, or `folder` in the home folder. An error names a folder that is not
+/// readable.
+pub(crate) fn person_files(value: &str, folder: &str, below: &str, ext: &str) -> Vec<Chat> {
+    let own = env::var_os(value).filter(|v| !v.is_empty());
+    let home = || env::home_dir().filter(|h| h.is_absolute());
+    let root = own
+        .map(PathBuf::from)
+        .or_else(|| Some(home()?.join(folder)));
+    let Some(root) = root else {
+        let cause = std::io::Error::other("it is no full path");
+        return vec![Err(("HOME".into(), cause))];
+    };
+    let mut found = Vec::new();
+    list_files(&root.join(below), ext, true, &mut found);
+    found
+}
+
 /// Who gave the answer `word` with the text `text`. A chat and Hollis name
 /// themselves at the start of their text. The name gives no right.
 fn giver(word: &str, text: &str) -> &'static str {
@@ -982,10 +1079,19 @@ fn giver(word: &str, text: &str) -> &'static str {
 
 /// The JSON lines of a file of a run. A file that is not there has none.
 fn json_lines(path: &Path) -> Vec<Value> {
-    let text = fs::read_to_string(path).unwrap_or_default();
+    parsed_lines(&fs::read_to_string(path).unwrap_or_default())
+}
+
+/// The lines of `text` that are JSON. A different line does not count.
+pub(crate) fn parsed_lines(text: &str) -> Vec<Value> {
     text.lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect()
+}
+
+/// The shell commands of a list of acts, in their sequence.
+pub(crate) fn shells(acts: Vec<Act>) -> Vec<Shell> {
+    acts.into_iter().filter_map(Act::shell).collect()
 }
 
 /// The first line of `text`, cut at `LAST_CHARS` characters.

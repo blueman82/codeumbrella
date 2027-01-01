@@ -1,20 +1,21 @@
 //! The provider part for Claude: it starts one `claude -p` worker for one step.
 
-use crate::codex::check_claude_network;
+use crate::codex::{ONE_PATH, bad_socket, check_socket};
 use crate::engine::{
-    AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, Chat, HOOK, HOOK_SECONDS, Hidden, INIT, Job,
-    Numbers, Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, dialog_line, hook_env,
-    is_builder, list_files, prompt, quoted, try_files, wait, without_copies, without_span,
+    AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, Chat, HOOK, HOOK_SECONDS, Hidden, Job, Numbers,
+    Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, dialog_line, is_builder, paper_command,
+    parsed_lines, person_files, prompt, role_files, run_worker, shells, try_files, without_copies,
+    without_span,
 };
 use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
-use std::{env, fs, fs::File, io, path::Path, path::PathBuf};
+use std::{env, fs, path::Path};
 
 pub use crate::engine::settings_path;
 
@@ -33,9 +34,6 @@ const STOPPED: i64 = 143;
 
 /// The start of the second line of the result of such a command.
 const TIMED_OUT: &str = "Command timed out after ";
-
-/// The script of the paper hook. It is a part of the factory.
-const PAPER_HOOK: &str = include_str!("../scripts/paper-hook");
 
 /// Starts Claude workers.
 #[derive(Debug)]
@@ -84,14 +82,9 @@ impl Worker for Claude {
 impl Claude {
     /// Does one step. It writes the numbers of the worker into `numbers`.
     fn work(&self, job: &Job, numbers: &mut Numbers) -> Result<Outcome> {
-        let rules = fs::read_to_string(job.rules).with_context(|| {
-            format!("cannot read the rules page {}. {INIT}", job.rules.display())
-        })?;
+        let (rules, path, settings) = role_files(job.rules, "claude.json")?;
         // In the settings, `{project}` is the full path of the project folder
         // and `{run}` is the run id. A role with no settings file is an error.
-        let path = job.rules.with_extension("claude.json");
-        let settings = fs::read_to_string(&path)
-            .with_context(|| format!("cannot read the settings {}. {INIT}", path.display()))?;
         let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
         let project = env::current_dir()?;
         let settings = settings
@@ -100,28 +93,23 @@ impl Claude {
         check_claude_network(&settings, &path)?;
         let (out, err) = try_files(job.dir, job.step);
         let settings = with_hooks(settings, job, &project, &out)?;
-        let child = Command::new("claude")
-            .args(["-p", "--append-system-prompt", &rules])
-            .args(["--output-format", "stream-json", "--verbose"])
-            .args(["--json-schema", SCHEMA])
-            .args(job.model.iter().flat_map(|m| ["--model", m]))
-            .args(job.effort.iter().flat_map(|e| ["--effort", e]))
-            // Only the settings of the role count. The worker loads no settings,
-            // hooks or tool servers of the project or of the person.
-            .args(["--permission-mode", "dontAsk", "--strict-mcp-config"])
-            .args(["--setting-sources", ""])
-            .args(["--settings", &settings])
-            // The worker does not get the GitHub token of the person.
-            .env_remove("GH_TOKEN")
-            .env_remove("GITHUB_TOKEN")
-            .envs(hook_env(job.rules, &out, self.time_limit))
-            .current_dir(job.dir.join("work"))
-            .stdout(File::create(&out)?)
-            .stderr(File::create(&err)?)
-            .stdin(crate::codex::prompt_input(&out, &prompt(job))?)
-            .spawn()
-            .context("cannot start the claude command")?;
-        let (status, seconds) = wait(child, self.time_limit, &out, job.dir)?;
+        let (status, seconds) = run_worker(
+            Command::new("claude")
+                .args(["-p", "--append-system-prompt", &rules])
+                .args(["--output-format", "stream-json", "--verbose"])
+                .args(["--json-schema", SCHEMA])
+                .args(job.model.iter().flat_map(|m| ["--model", m]))
+                .args(job.effort.iter().flat_map(|e| ["--effort", e]))
+                // Only the settings of the role count. The worker loads no settings,
+                // hooks or tool servers of the project or of the person.
+                .args(["--permission-mode", "dontAsk", "--strict-mcp-config"])
+                .args(["--setting-sources", ""])
+                .args(["--settings", &settings]),
+            job,
+            [&out, &err],
+            &prompt(job),
+            self.time_limit,
+        )?;
         numbers.seconds = Some(seconds);
         let text = fs::read_to_string(&out)?;
         let result = read_reply(&text, numbers).map_err(|e| {
@@ -172,7 +160,9 @@ fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Resu
         after.push(all);
     }
     if paper {
-        after.push(paper_hook(job, project, trace));
+        let command = paper_command(job, project, trace);
+        let hook = json!({"type": "command", "command": command, "timeout": 30});
+        after.push(json!({"matcher": "Write|Edit", "hooks": [hook]}));
     }
     hooks.insert(AFTER_TOOL.into(), after.into());
     file.insert("hooks".into(), hooks.into());
@@ -187,26 +177,46 @@ fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Resu
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// The entry of the paper hook for the event `PostToolUse`. For the builder,
-/// the hook also checks each `.md` file of the work copy.
-fn paper_hook(job: &Job, project: &Path, trace: &Path) -> Value {
-    let run = project.join(job.dir);
-    let count = project.join(trace).with_extension("reports");
-    let (project, run) = (project.to_string_lossy(), run.to_string_lossy());
-    let (count, writes) = (count.to_string_lossy(), job.writes.join(","));
-    let documents = if is_builder(job.rules) {
-        "documents"
-    } else {
-        ""
-    };
-    let words = [PAPER_HOOK, &run, &count, &writes, documents].into_iter();
-    let command = format!(
-        "cd {} && exec python3 -I -B -c {}",
-        quoted([&*project]),
-        quoted(words.chain(job.ste.iter().map(String::as_str)))
+/// The one internet host that a project can give a Claude role.
+const API_HOST: &str = "api.anthropic.com";
+
+/// Refuses settings with a bad socket entry, or with a host other than `API_HOST`.
+/// A text that is not JSON gets no check, so `claude` reports its error.
+fn check_claude_network(settings: &str, path: &Path) -> Result<()> {
+    let file: Value = serde_json::from_str(settings).unwrap_or_default();
+    let network = &file["sandbox"]["network"];
+    check_sockets(network, path)?;
+    let hosts = &network["allowedDomains"];
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    ensure!(
+        hosts.is_null() || *hosts == json!([API_HOST]),
+        "the settings file {name} lets a worker connect to {hosts}. Keep only \"{API_HOST}\" in allowedDomains."
     );
-    let hook = json!({"type": "command", "command": command, "timeout": 30});
-    json!({"matcher": "Write|Edit", "hooks": [hook]})
+    Ok(())
+}
+
+/// Refuses a socket entry that is not the one path of a local service. It
+/// also refuses a socket next to an internet host.
+fn check_sockets(network: &Value, file: &Path) -> Result<()> {
+    let all = &network["allowAllUnixSockets"];
+    if !all.is_null() && *all != false {
+        let cause = "It opens all sockets.";
+        return bad_socket(file, all, cause, "Remove allowAllUnixSockets.");
+    }
+    let sockets = &network["allowUnixSockets"];
+    if sockets.is_null() {
+        return Ok(());
+    }
+    let hosts = &network["allowedDomains"];
+    if !hosts.is_null() {
+        let cause = "A role with a socket cannot have an internet host.";
+        let repair = "Keep the socket or the internet host, not the two.";
+        return bad_socket(file, hosts, cause, repair);
+    }
+    match sockets.as_array().map(Vec::as_slice) {
+        Some([Value::String(path)]) => check_socket(file, path),
+        _ => bad_socket(file, sockets, "It is not a list with one path.", ONE_PATH),
+    }
 }
 
 /// Reads the reply text of a Claude worker. The result is the last line with
@@ -220,7 +230,7 @@ fn paper_hook(job: &Job, project: &Path, trace: &Path) -> Value {
 /// read also gives an error. So does an error that claude reported. The same
 /// applies to a reply with no result in the correct format.
 pub fn read_reply(text: &str, numbers: &mut Numbers) -> Result<Outcome> {
-    numbers.shells = Some(read_shells(text));
+    numbers.shells = Some(shells(acts(text)));
     let line = text.lines().rev().find(|line| {
         serde_json::from_str::<serde_json::Value>(line).is_ok_and(|v| v["type"] == "result")
     });
@@ -242,19 +252,11 @@ pub fn read_reply(text: &str, numbers: &mut Numbers) -> Result<Outcome> {
     reply.structured_output.context(NO_FORMAT)
 }
 
-/// The Bash commands of a Claude `trace`, in their sequence.
-fn read_shells(text: &str) -> Vec<Shell> {
-    acts(text).into_iter().filter_map(Act::shell).collect()
-}
-
 /// The Bash commands and the good edits of a Claude `trace`, in their
 /// sequence. An edit with no result counts as good. A line that is not JSON
 /// does not count.
 pub(crate) fn acts(text: &str) -> Vec<Act> {
-    let lines: Vec<Value> = text
-        .lines()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect();
+    let lines = parsed_lines(text);
     // Each item of the type `item` in a line of the type `kind`, with its line.
     let items = |kind: &'static str, item: &'static str| {
         let lines = lines.iter().filter(move |l| l["type"] == kind);
@@ -382,27 +384,22 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
 /// An error names a folder that is not readable.
 #[must_use]
 pub fn chats() -> Vec<Chat> {
-    let own = env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty());
-    let home = || env::home_dir().filter(|h| h.is_absolute());
-    let root = own
-        .map(PathBuf::from)
-        .or_else(|| Some(home()?.join(".claude")));
-    let Some(root) = root else {
-        return vec![Err(("HOME".into(), io::Error::other("it is no full path")))];
-    };
-    let mut found = Vec::new();
-    list_files(&root.join("projects"), "jsonl", true, &mut found);
-    found
+    person_files("CLAUDE_CONFIG_DIR", ".claude", "projects", "jsonl")
 }
 
 /// The name of the dialog tool, as a line of a chat has it.
 const DIALOG: &str = "AskUserQuestion";
 
+/// The marks of Claude for a text that the person possibly did not type, such
+/// as the prompt of a proposed task that the person started with a click.
+const NOT_TYPED: [&str; 3] = ["textNotTyped", "hostSaysNotTyped", "mayNotBeTyped"];
+
 /// Reads the lines of one chat, from its first line.
 #[derive(Default)]
 pub struct ChatReader {
-    /// The dialog calls in which the AI gave an answer or a note.
-    filled: HashSet<String>,
+    /// The id of each dialog call. It is `false` if the AI gave an answer or a
+    /// note in that call.
+    calls: HashMap<String, bool>,
     /// A dialog call was not readable, so the AI possibly filled it.
     unread: bool,
 }
@@ -424,6 +421,10 @@ impl ChatReader {
             self.note_calls(&v);
             return None;
         }
+        let marked = |v: &Value| NOT_TYPED.iter().any(|mark| v[mark] == true);
+        if marked(&v) || marked(&v["attachment"]) {
+            return None;
+        }
         let words = match v["type"].as_str()? {
             "user" if v["origin"]["kind"] == "human" => {
                 let source = v["promptSource"].as_str()?;
@@ -431,7 +432,7 @@ impl ChatReader {
                 (desktop || source == "typed" || source == "queued")
                     .then(|| message(&v["message"]["content"]))?
             }
-            "user" if !self.filled_by_ai(&v) => selections(&v)?,
+            "user" if self.clean_dialog(&v) => selections(&v)?,
             "attachment" => {
                 let sent = &v["attachment"];
                 (sent["type"] == "queued_command" && sent["origin"]["kind"] == "human")
@@ -446,29 +447,28 @@ impl ChatReader {
         })
     }
 
-    /// Keeps the id of each dialog call with an `answers` or `annotations`
-    /// of the AI. The result of such a dialog can show them as of the person.
+    /// Keeps the id of each dialog call. A call with an `answers` or
+    /// `annotations` of the AI stays bad, because the result of such a dialog
+    /// can show them as of the person.
     fn note_calls(&mut self, v: &Value) {
         let items = v["message"]["content"].as_array().into_iter().flatten();
         for item in items.filter(|i| i["type"] == "tool_use" && i["name"] == DIALOG) {
             let input = &item["input"];
-            if input["answers"].is_null() && input["annotations"].is_null() {
-                continue;
-            }
+            let clean = input["answers"].is_null() && input["annotations"].is_null();
             if let Some(id) = item["id"].as_str() {
-                self.filled.insert(id.to_owned());
+                *self.calls.entry(id.to_owned()).or_insert(true) &= clean;
             }
         }
     }
 
-    /// Tells if the AI possibly filled the dialog of this result.
-    fn filled_by_ai(&self, v: &Value) -> bool {
-        let mut items = v["message"]["content"].as_array().into_iter().flatten();
-        self.unread
-            || items.any(|i| {
-                let id = i["tool_use_id"].as_str();
-                id.is_some_and(|id| self.filled.contains(id))
-            })
+    /// Tells if this result is of dialog calls in which the AI put no answer.
+    fn clean_dialog(&self, v: &Value) -> bool {
+        let items = v["message"]["content"].as_array();
+        let clean = |i: &Value| {
+            let id = i["tool_use_id"].as_str();
+            id.is_some_and(|id| self.calls.get(id) == Some(&true))
+        };
+        !self.unread && items.is_some_and(|all| !all.is_empty() && all.iter().all(clean))
     }
 }
 
@@ -479,13 +479,18 @@ fn message(content: &Value) -> String {
         .filter(|i| i["type"] == "text")
         .filter_map(|i| i["text"].as_str());
     let texts = content.as_str().into_iter().chain(texts);
-    // Copied text and a reminder of the software are not words of the person.
-    let own = |t| without_span(&without_copies(t, "pasted_content"), "system-reminder");
-    texts.map(own).collect::<Vec<_>>().join("\n")
+    texts.map(own_text).collect::<Vec<_>>().join("\n")
 }
 
-/// The selections of a dialog, each on one line with its question. A program
-/// can answer the dialog of its own session, so that session does not count.
+/// `text` with no copied text and no reminder of the software. Those are not
+/// words of the person.
+fn own_text(text: &str) -> String {
+    without_span(&without_copies(text, "pasted_content"), "system-reminder")
+}
+
+/// The selections of a dialog, each on one line with its question. A line with
+/// copied text or a reminder does not count, because the removal of a part can
+/// change its meaning. A program can answer the dialog of its own session, so that session does not count.
 fn selections(v: &Value) -> Option<String> {
     let program = v["entrypoint"]
         .as_str()
@@ -501,5 +506,6 @@ fn selections(v: &Value) -> Option<String> {
     };
     let questions = result["questions"].as_array()?.iter();
     let lines = questions.filter_map(|q| line(q["question"].as_str()?));
+    let lines = lines.filter(|line| own_text(line) == *line);
     Some(lines.collect::<Vec<_>>().join("\n"))
 }

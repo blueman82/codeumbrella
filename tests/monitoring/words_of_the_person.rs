@@ -162,16 +162,18 @@ for mark in ('\u202e', '\u200b', '\u2800'):
     has_no_words('look_at_tests', mark, False)
 ";
 
-/// Hollis can start the command with an option before `answer`.
+/// Hollis can start the command with an option before `answer`. The record
+/// has the time of the question, which the card gives.
 const OPTIONS: &str = r"
 run = shop + '/.codeumbrella/runs/run-1'
 os.makedirs(run)
 text = 'The person gave this yes. Keep the lint.'
 args = ['--sheet', 'my.yaml', 'answer', 'run-1', 'approval', 'yes', text]
-act.record_press(shop, args)
+act.record_press(shop, args, at)
 with open(run + '/pressed.jsonl') as f:
     found = json.loads(f.read())
-assert found == dict(step='approval', answer='yes', text=text), found
+want = dict(step='approval', answer='yes', text=text, since=at)
+assert found == want, found
 ";
 
 /// Runs a script of this file with `python3`.
