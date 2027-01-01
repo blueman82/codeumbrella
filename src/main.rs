@@ -233,8 +233,9 @@ enum Cmd {
         by: By,
     },
     /// End an active run, or the hold of a run that stopped with a fault. Then
-    /// remove its work copies, but not for a goal, a task run of an open goal,
-    /// a merged run or a run with a PR. Only after the person says to stop it.
+    /// remove its work copies. But keep them for a goal and for a task run of
+    /// an open goal. Also keep them for a merged run and a run with a PR.
+    /// Only after the person says to stop it.
     Stop { run: String },
     /// Put the task of a stopped queue run back into the queue, under its old name.
     Requeue {
