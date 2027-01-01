@@ -4239,4 +4239,4 @@ These sentences no longer apply to a chat:
 - D184: "A chat can have 30 minutes for its answer, so a shorter limit gives messages that are not necessary."
 - D203: "A question that a chat or an `order` answers gives none for 30 minutes."
 
-Rule: `docs/rules/safety.md`, the line about the mark of a chat.
+Rule: `docs/rules/safety.md`, the line with the mark D228.
