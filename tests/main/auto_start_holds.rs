@@ -12,9 +12,8 @@ use codeumbrella::log;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::{env, fs, thread};
@@ -75,7 +74,7 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A command, and the sign that it and all commands after it ended.
 struct Started {
-    child: Child,
+    child: common::Group,
     end: Receiver<()>,
     out: PathBuf,
     err: PathBuf,
@@ -90,12 +89,13 @@ impl Started {
 
     /// Waits for the end of the command and of each automatic start after it.
     /// Tells if the command was good, and gives its output and its errors.
-    fn ends(self) -> (bool, String, String) {
+    fn ends(mut self) -> (bool, String, String) {
         let end = self.end.recv_timeout(common::SILENCE);
         let (out, err) = (read(&self.out), read(&self.err));
         assert!(end.is_ok(), "a command has no end: {out}{err}");
-        let status = common::finish(self.child).status;
-        (status.success(), out, err)
+        let good = common::ended(&mut self.child, &self.out, common::SILENCE);
+        let good = good.unwrap_or_else(|| panic!("a command has no end: {out}{err}"));
+        (good, out, err)
     }
 
     /// Does [`Started::ends`] for a command that must be good.
@@ -117,14 +117,14 @@ fn begin(dir: &Path, args: &[&str]) -> Started {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", KEEP, "sh"]).arg(&out).arg(&err);
     command.arg(env!("CARGO_BIN_EXE_codeumbrella")).args(args);
-    command.current_dir(dir).process_group(0);
+    command.current_dir(dir);
     command.env("PATH", format!("{}:{path}", bin.display()));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env("HOME", dir.join("home"));
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command.env("GIT_CONFIG_SYSTEM", "/dev/null");
     command.stdin(Stdio::null()).stdout(Stdio::piped());
-    let mut child = command.spawn().expect("start codeumbrella");
+    let mut child = common::start(&mut command);
     let mut pipe = child.stdout.take().expect("the pipe");
     let (send, end) = mpsc::channel();
     thread::spawn(move || {
@@ -391,7 +391,7 @@ fn kill_run(run: &Path) {
     let text = read(&path).replace("\"Waiting\"", "\"Running\"");
     fs::write(&path, text).unwrap();
     has_status(run, "Running");
-    let mut gone = Command::new("true").spawn().unwrap();
+    let mut gone = common::start(&mut Command::new("true"));
     gone.wait().unwrap();
     fs::write(run.join("lock"), gone.id().to_string()).unwrap();
 }
@@ -434,7 +434,7 @@ const WRITER: &str = r#"exec 3> "$1"; : > "$2"; read -r go && printf %s "$3" >&3
 /// commands, and each new command has a copy of the open files of the test for
 /// a moment. Such a copy keeps a FIFO open after the test closed it. The end of
 /// this shell closes the FIFO at once.
-struct Writer(Child);
+struct Writer(common::Group);
 
 impl Writer {
     /// Writes the text into the FIFO, and closes the FIFO.
@@ -453,15 +453,6 @@ impl Writer {
     }
 }
 
-/// With no reader, the shell waits with no end.
-impl Drop for Writer {
-    fn drop(&mut self) {
-        if self.0.kill().is_ok() {
-            self.0.wait().ok();
-        }
-    }
-}
-
 /// Opens a FIFO to write `text`. This open ends only when a command opens the
 /// FIFO to read. So the test then knows where the command `live` is. That
 /// command waits for the text until [`Writer::write`].
@@ -470,7 +461,7 @@ fn wait_for_reader(fifo: &Path, text: &str, live: &mut Started) -> Writer {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", WRITER, "sh"]).arg(fifo);
     command.arg(&sign).arg(text).stdin(Stdio::piped());
-    let writer = Writer(command.spawn().expect("start a shell"));
+    let writer = Writer(common::start(&mut command));
     let mut found = false;
     let ready = || {
         // The next wait uses the same name, so the sign goes away here.
@@ -482,13 +473,19 @@ fn wait_for_reader(fifo: &Path, text: &str, live: &mut Started) -> Writer {
     writer
 }
 
-/// Reads the text that a command adds to the FIFO, up to its close. The FIFO
-/// has no reader after the end of `cat`. [`Writer`] tells why the test does not
-/// open the FIFO itself.
+/// Reads the one line that a command adds to the FIFO. One event is one line,
+/// so `head` ends after it and does not wait for the end of the FIFO. This
+/// removes one place that waits for the end of a FIFO. The FIFO has no reader
+/// after the end of `head`. [`Writer`] tells why the test does not open the
+/// FIFO itself.
 fn read_added(fifo: &Path) -> String {
-    let output = common::output(Command::new("cat").arg(fifo));
-    assert!(output.status.success(), "cat: {}", output.status);
-    String::from_utf8(output.stdout).expect("the text of the FIFO")
+    let mut command = Command::new("head");
+    let output = common::output(command.args(["-n", "1"]).arg(fifo));
+    assert!(output.status.success(), "head: {}", output.status);
+    let text = String::from_utf8(output.stdout).expect("the text of the FIFO");
+    let line = text.strip_suffix('\n');
+    assert!(line.is_some_and(|l| !l.is_empty()), "no line: {text:?}");
+    text
 }
 
 /// Holds the lock of the automatic starts. The end of the file frees it.
