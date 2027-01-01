@@ -532,7 +532,7 @@ fn shows_the_facts(note: &str, tip: &str) {
         assert!(note.contains(fact), "no {fact}: {note}");
     }
     let fact = note.find(tip).unwrap();
-    let attack = note.find("attack_plan ran");
+    let attack = note.find("attack_risks ran");
     assert!(attack.is_some_and(|at| fact < at), "{note}");
 }
 
@@ -631,7 +631,7 @@ fn the_facts_of_an_earlier_cycle_do_not_show_again() {
         w.waits_at("look_at_tests");
         assert_eq!(w.plans(), 3);
         let note = w.note();
-        assert!(note.contains("attack_plan ran"), "{note}");
+        assert!(note.contains("attack_risks ran"), "{note}");
         for fact in [tip.as_str(), "one_try", ERROR] {
             assert!(!note.contains(fact), "{with_checker}: {note}");
         }

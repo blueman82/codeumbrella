@@ -1,6 +1,6 @@
 //! Tests of the folder `approved-rules` of a run folder. The steps `copy`,
-//! `copy_goal` and `take_master` write it from the approved base commit.
-//! Actual git folders, no worker and no network.
+//! `copy_goal` and `take_master` write it from a commit with the approval of
+//! the person. Actual git folders, no worker and no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -451,21 +451,6 @@ fn a_merge_that_stops_has_the_files_of_the_new_default_branch() {
 }
 
 #[test]
-fn a_task_run_of_a_goal_gets_the_files_of_the_trial_branch() {
-    let world = World::new();
-    world.step("open_trial", GOAL).unwrap();
-    world.commit("master", "AGENTS.md", "master\n");
-    world.commit(TRIAL, "AGENTS.md", "trial\n");
-    let clean = world.run(GOAL).join("clean");
-    git(&clean, &["fetch", "--quiet", "origin"]);
-    let state = json!({"task": "A part.", "goal": GOAL});
-    world.notebook(TASK, &state);
-    world.step("copy", TASK).unwrap();
-    let want = pairs(&[("AGENTS.md", "trial\n")]);
-    assert_eq!(rules(&world.run(TASK)), want);
-}
-
-#[test]
 fn copy_goal_writes_the_files_for_the_workers_of_a_goal() {
     let world = World::new();
     world.step("copy_goal", GOAL).unwrap();
@@ -477,6 +462,258 @@ fn copy_goal_writes_the_files_for_the_workers_of_a_goal() {
     world.step("copy_goal", GOAL).unwrap();
     let want = [("AGENTS.md", "root\n"), ("api/CLAUDE.md", "api\n")];
     assert_eq!(rules(&world.run(GOAL)), pairs(&want));
+}
+
+// ---------------------------------------------------------------------
+// A task run of a goal
+// ---------------------------------------------------------------------
+
+/// The rules files with the approval of the person.
+const APPROVED: [(&str, &str); 3] = [
+    ("AGENTS.md", "root\n"),
+    ("api/CLAUDE.md", "api\n"),
+    ("web/AGENTS.md", "web\n"),
+];
+
+/// The rules files that an earlier task of the goal wrote. The person did not
+/// see them.
+const EARLIER: [(&str, &str); 3] = [
+    ("AGENTS.md", "of task 1\n"),
+    ("docs/CLAUDE.md", "of task 1\n"),
+    ("new/AGENTS.md", "of task 1\n"),
+];
+
+/// The default branches. Each row has the name and the approved files.
+const GOALS: [(&str, &[(&str, &str)]); 3] = [
+    ("master", &APPROVED),
+    ("team/trunk", &APPROVED),
+    ("master", &[]),
+];
+
+/// Removes the files `gone` from a folder and writes the files `new`.
+fn swap(dir: &Path, gone: &[(&str, &str)], new: &[(&str, &str)]) {
+    for (name, _) in gone {
+        fs::remove_file(dir.join(name)).unwrap();
+    }
+    put(dir, new);
+}
+
+/// Gives the branch `master` of `origin` a different name.
+fn rename(world: &World, name: &str) {
+    let origin = world.base.join("origin.git");
+    git(&origin, &["branch", "-m", "master", name]);
+}
+
+/// A goal with the approved `files` on its default branch `name`. An earlier
+/// task then removed them from the trial branch and wrote [`EARLIER`]. The
+/// run of the next task has only its notebook.
+fn after_a_task(name: &str, files: &[(&str, &str)]) -> World {
+    let world = World::new();
+    if name != "master" {
+        rename(&world, name);
+    }
+    if !files.is_empty() {
+        world.change(name, |copy| put(copy, files));
+    }
+    world.step("open_trial", GOAL).unwrap();
+    world.change(TRIAL, |copy| swap(copy, files, &EARLIER));
+    let clean = world.run(GOAL).join("clean");
+    git(&clean, &["fetch", "--quiet", "origin"]);
+    let state = json!({"task": "A part.", "goal": GOAL});
+    world.notebook(TASK, &state);
+    world
+}
+
+/// Does the step `copy` for the task and starts the branch of its run. Gives
+/// the work copy.
+fn copy_task(world: &World) -> PathBuf {
+    world.step("copy", TASK).unwrap();
+    let work = world.run(TASK).join("work");
+    let own = format!("codeumbrella/{TASK}");
+    git(&work, &["checkout", "--quiet", "-B", &own]);
+    work
+}
+
+/// Runs the one command of the step `take_master` for the task.
+fn take_master(world: &World) -> Output {
+    let step = world.graph.step("take_master").unwrap();
+    assert_eq!(step.run.len(), 1, "{:?}", step.run);
+    world.start(&step.run[0], TASK)
+}
+
+/// This is a wall. An earlier task of the goal cannot change the rules that
+/// the workers of a later task read.
+#[test]
+fn copy_gives_a_task_of_a_goal_only_approved_rules() {
+    for (name, files) in GOALS {
+        let world = after_a_task(name, files);
+        let work = copy_task(&world);
+        let what = format!("{name}, {} files", files.len());
+        assert_eq!(rules(&world.run(TASK)), pairs(files), "{what}");
+        // The work copy has the work of the earlier task.
+        let text = fs::read_to_string(work.join("AGENTS.md")).unwrap();
+        assert_eq!(text, "of task 1\n", "{what}");
+    }
+}
+
+/// This is a wall. The step merges the trial branch, but it takes no rules
+/// file from there.
+#[test]
+fn take_master_gives_a_task_of_a_goal_only_approved_rules() {
+    for (name, files) in GOALS {
+        let world = after_a_task(name, files);
+        let work = copy_task(&world);
+        // A different task of the goal merges during this run.
+        let tip = world.commit(TRIAL, "late/AGENTS.md", "late\n");
+        world.step("take_master", TASK).unwrap();
+        let what = format!("{name}, {} files", files.len());
+        assert_eq!(rules(&world.run(TASK)), pairs(files), "{what}");
+        assert!(work.join("late/AGENTS.md").exists(), "{what}: no merge");
+        let path = world.run(TASK).join("default-commit.txt");
+        let commit = fs::read_to_string(path).unwrap();
+        assert_eq!(commit.trim(), tip, "{what}");
+    }
+}
+
+/// During the goal, the person gives approval for a PR with new rules. The
+/// code of that PR does not come into the work copy of the task.
+#[test]
+fn take_master_gives_a_task_of_a_goal_the_new_approved_rules() {
+    let world = after_a_task("master", &APPROVED);
+    let work = copy_task(&world);
+    let new = [("AGENTS.md", "root 2\n"), ("db/CLAUDE.md", "db\n")];
+    world.change("master", |copy| swap(copy, &APPROVED, &new));
+    world.step("take_master", TASK).unwrap();
+    assert_eq!(rules(&world.run(TASK)), pairs(&new));
+    assert!(!work.join("db").exists(), "a merge of the default branch");
+}
+
+/// The builder of `fix_merge` also reads only approved rules.
+#[test]
+fn a_merge_of_a_goal_that_stops_has_the_approved_rules() {
+    let world = after_a_task("master", &APPROVED);
+    let work = copy_task(&world);
+    put(&work, &[("first.txt", "mine\n")]);
+    commit(&work);
+    world.commit(TRIAL, "first.txt", "theirs\n");
+    world.commit("master", "AGENTS.md", "root 2\n");
+    let out = take_master(&world);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let mut want = APPROVED;
+    want[0].1 = "root 2\n";
+    assert_eq!(rules(&world.run(TASK)), pairs(&want));
+}
+
+/// The project can get a different default branch during a goal. The branch of
+/// before can stay on `origin` or go away. The person does nothing.
+#[test]
+fn take_master_uses_a_new_default_branch_of_a_goal() {
+    for stays in [true, false] {
+        let world = after_a_task("master", &APPROVED);
+        copy_task(&world);
+        let origin = world.base.join("origin.git");
+        git(&origin, &["branch", "main", "master"]);
+        git(&origin, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        if !stays {
+            git(&origin, &["branch", "-D", "master"]);
+        }
+        let new = [("AGENTS.md", "root 2\n")];
+        world.change("main", |copy| swap(copy, &APPROVED, &new));
+        world.step("take_master", TASK).unwrap();
+        assert_eq!(rules(&world.run(TASK)), pairs(&new), "{stays}");
+    }
+}
+
+/// This is a wall. With no readable notebook, the step does not know the goal.
+/// It also then takes no rules file from the trial branch.
+#[test]
+fn a_bad_notebook_gives_no_rules_of_the_trial_branch() {
+    let world = after_a_task("master", &APPROVED);
+    copy_task(&world);
+    let path = world.run(TASK).join("state.json");
+    fs::write(path, "no JSON\n").unwrap();
+    world.step("take_master", TASK).unwrap();
+    assert_eq!(rules(&world.run(TASK)), pairs(&APPROVED));
+}
+
+/// The maximum length of the error line. `status` shows only the first 300
+/// characters of a note.
+const LINE: usize = 200;
+
+/// This is a wall. If `origin` gives no default branch, the step does not use
+/// the rules files of the trial branch. It stops the run.
+#[test]
+fn a_goal_with_no_default_branch_stops_before_the_merge() {
+    let world = after_a_task("master", &APPROVED);
+    let work = copy_task(&world);
+    let before = head(&work);
+    world.commit(TRIAL, "late.txt", "late\n");
+    let origin = world.base.join("origin.git");
+    git(&origin, &["symbolic-ref", "HEAD", "refs/heads/none"]);
+    let out = take_master(&world);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let error = String::from_utf8_lossy(&out.stderr);
+    let line = error.lines().find(|l| l.contains("default branch"));
+    let line = line.unwrap_or_else(|| panic!("no such line: {error}"));
+    let next = format!("codeumbrella resume {TASK}");
+    for word in ["origin", next.as_str()] {
+        assert!(line.contains(word), "{word}: {line}");
+    }
+    assert!(line.chars().count() <= LINE, "{line}");
+    assert_eq!(head(&work), before, "a merge");
+    assert_eq!(rules(&world.run(TASK)), pairs(&APPROVED));
+}
+
+/// The branches that a clone of only `master` fetches.
+const ONE_BRANCH: &str = "+refs/heads/master:refs/remotes/origin/master";
+
+/// A run id with the usual length. [`TASK`] is shorter.
+const FULL_ID: &str = "run-1700000000-0000";
+
+/// Sets the branches that the project fetches from `origin`.
+fn set_fetch(world: &World, branches: &str) {
+    let args = ["config", "remote.origin.fetch", branches];
+    git(&world.project, &args);
+}
+
+/// The project is a clone of one branch, and `origin` gets a new default
+/// branch. The branch of before can stay or go away. The first start gives
+/// the error. The test does what the error tells, and the second start is
+/// good.
+#[test]
+fn the_next_step_of_the_error_works_in_a_clone_of_one_branch() {
+    for stays in [true, false] {
+        let world = after_a_task("master", &APPROVED);
+        let work = copy_task(&world);
+        let before = head(&work);
+        set_fetch(&world, ONE_BRANCH);
+        let origin = world.base.join("origin.git");
+        git(&origin, &["branch", "main", "master"]);
+        git(&origin, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        if !stays {
+            git(&origin, &["branch", "-D", "master"]);
+        }
+        let new = [("AGENTS.md", "root 2\n")];
+        world.change("main", |copy| swap(copy, &APPROVED, &new));
+        let out = take_master(&world);
+        assert_eq!(out.status.code(), Some(2), "{stays}: {out:?}");
+        assert_eq!(head(&work), before, "{stays}: a merge");
+        assert_eq!(rules(&world.run(TASK)), pairs(&APPROVED), "{stays}");
+        let error = String::from_utf8_lossy(&out.stderr);
+        let line = error.lines().find(|l| l.contains("default branch"));
+        let line = line.unwrap_or_else(|| panic!("no such line: {error}"));
+        let full = line.replace(TASK, FULL_ID);
+        assert!(full.chars().count() <= LINE, "{full}");
+        // The error gives the value of the setting and then the command.
+        let value = line.split_once("set remote.origin.fetch to ");
+        let value = value.and_then(|(_, end)| end.split_once(". "));
+        let (value, next) = value.unwrap_or_else(|| panic!("no value: {line}"));
+        let resume = format!("codeumbrella resume {TASK}");
+        assert!(next.contains(&resume), "{next}");
+        set_fetch(&world, value);
+        world.step("take_master", TASK).unwrap();
+        assert_eq!(rules(&world.run(TASK)), pairs(&new), "{stays}");
+    }
 }
 
 // ---------------------------------------------------------------------

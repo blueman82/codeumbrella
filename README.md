@@ -12,7 +12,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 `muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
 
-An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
+Two attackers look for weak points in the plan at the same time, before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does. It also tries things that no example names.
 
@@ -213,8 +213,13 @@ The option `--min-free-gb <number>` sets a different limit, and 0 turns the chec
 
 The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`. It keeps those of a stopped goal and its open task runs.
 With the line `auto_start`, it also ends the hold of each run with a fault that it cleans. It prints a line `Closed:` for each such run. With a goal id, it also prints one for each task fault that it ends.
+Before `clean` removes the copies of a stopped run, it names the run, its cause and its work.
 
-`resume` does not refuse a cleaned run. But a step that uses the removed copies stops the run again.
+`codeumbrella stop` also removes the copies of the run that you stop. It first names each folder, and tells which work is only there. The run then cannot continue. `status` tells how to start the task again: with `requeue` for a task of the queue, else with its text in `state.json`.
+
+`stop` keeps the copies of some runs. These are a goal, a task run of an open goal, a merged run and a run with an open PR. Each other stop keeps the copies too. Examples are a kill, a restart of the computer, an error and your no.
+
+`resume` refuses a run that you stopped, if its folder `work` is gone. A merged run can continue. After `clean` of a run with a different cause, `resume` works. But a step that uses the removed copies stops the run again.
 
 ## Before a run
 
@@ -551,8 +556,8 @@ Codex gets the same hook. It can skip a hook that you did not trust, and then no
 |---|---|
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
-| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. With `auto_start`, it also ends the hold of a run that stopped with a fault. The status becomes Stopped. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
-| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
+| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. With `auto_start`, it also ends the hold of a run that stopped with a fault. The status becomes Stopped, and the copies of the run go away, as the part about `clean` tells. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
+| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper or after a cleanup that removed its folders. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
 | `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
 
@@ -560,7 +565,7 @@ After a problem stops a run, the inspector looks for the cause. If a new try can
 
 Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test`, `required_checks` or `do_tasks`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
-Eight stops have their own cause:
+Nine stops have their own cause:
 
 | The note says | What you do |
 |---|---|
@@ -571,6 +576,7 @@ Eight stops have their own cause:
 | GitHub removed the PR from the merge queue with no merge | The note gives the reason of GitHub. A usual `resume` stops again. For a new try, write `merge` as the value of `at` in `state.json`, and then use `resume`. |
 | `body.md` has the heading `## For the person` or `## PR text checklist` | That text does not go to GitHub. Write `write_pr` as the value of `at` in `state.json`, and then use `resume`. Do not correct `body.md` by hand. |
 | `Step check: the fan part`, `Step check: the fan parts` or `Step run_tests: the fan part` | One or more checkers gave no result. The other checkers keep their results, and `resume` starts only the checkers with no result. If you changed the code by hand, first write `write_pr` as the value of `at` in `state.json`. Then `resume` starts all checkers again. |
+| `Step attack_plan: the fan part`, or the same with `attack_plan_2` or `attack_plan_3` | An attacker gave no result. The other attacker keeps its result, and `resume` starts only each attacker with no result. |
 | A different command works on this run | Wait until that command ends. After a kill, run `codeumbrella status <run-id>`. It repairs the run and shows Stopped. |
 
 The factory does not work in a linked git worktree.

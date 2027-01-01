@@ -11,6 +11,7 @@ mod common;
 mod conductor;
 mod error_is_bad;
 mod exit_codes;
+mod fan_role;
 mod goal_line;
 mod one_at_a_time;
 mod providers;

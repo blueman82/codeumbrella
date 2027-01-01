@@ -67,21 +67,22 @@ The path has six parts. Each part has its own diagram below.
 ![Part 1: the plan](docs/diagrams/path-1-plan.svg)
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
-- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules.
+- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules. In a task run of a goal, these files come from the default branch.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
 - The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
 - The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
 - A bad build goes through `look_for_outdated_test` to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
 - The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
+- Each of the first three attacks is a fan of two attackers that work at the same time. Only `attack_tests` builds and runs the tests. A bad result of one makes the attack bad.
 - A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. Only in a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack.
 - There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A run of a goal can have 3 more attacks before the question. Its rule gives no yes after a third correction.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
-- The seven steps go in one line, with no path back. Thus the two workers cannot go in a circle.
+- The attacks and the corrections go in one line, with no path back. Thus the workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI. It also shows the lines `About the task:` of the first attack before the result.
 - A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries for the same violation.
 - The optional step `required_checks` can come after `ste_check_plan` and before the tests question. It runs each required test with a good input and a bad input. An incorrect test goes back to `plan`. It has no AI and is off by default, so the pictures do not show it.
-- You can remove the seven attack steps for a faster run.
+- For a faster run, you can remove the four attacks, their parts and the three correction steps.
 
 ### Part 2: the build
 
@@ -192,7 +193,7 @@ The path has six parts. Each part has its own diagram below.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
-- A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
+- A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
 - A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. With no line `auto_start` in the sheet, the supervisor does not start a queue task by itself. With that line, the end of a command starts the next one. With the block `conductor`, the yes to the list of a goal starts its runs.
 - A run from the queue stops at `look_at_tests`, as each run does.

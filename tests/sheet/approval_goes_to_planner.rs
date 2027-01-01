@@ -14,11 +14,14 @@ use std::{env, fs};
 
 /// The fan parts of `check` that the call lists do not show. They run at
 /// the same time, so their order is not fixed.
-const OTHER_PARTS: [&str; 4] = [
+const OTHER_PARTS: [&str; 7] = [
     "check_safety",
     "check_review",
     "check_security",
     "check_use",
+    "attack_tests",
+    "attack_tests_2",
+    "attack_tests_3",
 ];
 
 /// A worker that always gives a good result and records the steps that it did.
@@ -35,6 +38,9 @@ impl Worker for Script {
             "check_review",
             "check_security",
             "check_use",
+            "attack_tests",
+            "attack_tests_2",
+            "attack_tests_3",
         ]
         .contains(&job.step)
         {
@@ -79,6 +85,9 @@ impl Worker for BadBuilds {
             "check_review",
             "check_security",
             "check_use",
+            "attack_tests",
+            "attack_tests_2",
+            "attack_tests_3",
         ]
         .contains(&job.step)
         {
@@ -263,7 +272,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -272,7 +281,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "follow_up",
             "check_follow_ups",
             "plan",
-            "attack_plan"
+            "attack_risks"
         ]
     );
     assert!(!run.state.results.contains_key("merge"));
@@ -288,7 +297,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -297,7 +306,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "follow_up",
             "check_follow_ups",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -330,10 +339,10 @@ fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "plan",
-            "attack_plan"
+            "attack_risks"
         ]
     );
     // The planner gets the bad result of the builder.
@@ -402,7 +411,7 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
     let calls = [
         "test_before",
         "plan",
-        "attack_plan",
+        "attack_risks",
         "build",
         "simplify",
         "learn",
@@ -410,7 +419,7 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
         "check_tests",
         "repair",
         "plan",
-        "attack_plan",
+        "attack_risks",
     ];
     assert_eq!(worker.calls(), calls);
     // The planner gets the bad result of the builder in `repair`.
