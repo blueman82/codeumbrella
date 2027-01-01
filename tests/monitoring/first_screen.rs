@@ -400,11 +400,13 @@ assert not os.path.exists(folder + '/pressed.jsonl')
 ";
 
 /// The start of each script for the page. `page` is the module with the rules.
+/// `WRITE` tells the person that plain words are an answer too.
 const PAGE: &str = r"
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 const page = await import(pathToFileURL(process.argv[1]).href);
 const HOUR = 36e5;
+const WRITE = 'Or write what must change, and I pick yes or no.';
 ";
 
 /// The stopped tasks come in with the first stop first, so the page must sort
@@ -482,6 +484,18 @@ for (const hours of [24, 30]) {
 }
 ";
 
+/// At a merge, only a clear yes of the person is a yes. And Hollis does not
+/// know the text of a hidden project, so it cannot pick an answer there.
+const WRITE_RULE: &str = r"
+assert.equal(page.writeText('look_at_tests', false), WRITE);
+assert.equal(page.writeText('look_at_tests', true), '');
+for (const step of ['approval', 'look_at_tasks', 'approve_goal', undefined]) {
+  for (const hidden of [false, true]) {
+    assert.equal(page.writeText(step, hidden), '', `${step} ${hidden}`);
+  }
+}
+";
+
 /// Takes functions out of `main.js`, which needs a browser as a full file.
 /// `load` runs them with simulated parts of the page.
 const PARTS: &str = r"
@@ -539,6 +553,7 @@ const base = {
   many: (n, what) => `${n} ${what}`, phone: () => false, gone: () => '',
   question: () => 'Are the tests right?', purpose: () => '', why: () => '',
   told() {}, after() {}, more() {}, go() {}, open_() {},
+  writeText: page.writeText,
 };
 ";
 
@@ -576,6 +591,68 @@ for (const hidden of both) for (const judge of ['They are good.', '']) {
   assert.ok(!chat.text.includes('30 minutes'), chat.text);
   assert.ok(!usual.text.includes(LINE), usual.text);
 }
+";
+
+/// The line about plain words in the panel of a question. `at` is the time of
+/// the slider. At an earlier time, the person cannot answer. With an empty
+/// text, the panel has one element less, so no empty element stays there.
+const WRITE_PANEL: &str = r"
+const draw = (kind, hidden, step, at, writeText) => {
+  const side = node('div');
+  const i = {
+    id: 'a', kind, step, start: 0, end: null, k: 0, judge: 'Good.', text: '',
+  };
+  const r = { id: 'shop/run-1', name: 'A task', hidden, items: [i], open: i };
+  const parts = { ...base, at, writeText, propose() {}, sayNo() {} };
+  load(['gatePanels', 'answers'], parts)(side, side, r, i);
+  return side;
+};
+const steps = ['look_at_tests', 'approval'];
+for (const kind of ['gate', 'chat']) {
+  for (const hidden of both) for (const step of steps) {
+    for (const at of [null, 1e5]) {
+      const text = textOf(draw(kind, hidden, step, at, page.writeText));
+      const want = step === 'look_at_tests' && !hidden && at === null;
+      assert.equal(text.includes(WRITE), want, `${kind} ${at} ${text}`);
+    }
+  }
+  const count = text =>
+    all(draw(kind, false, 'look_at_tests', null, () => text)).length;
+  assert.equal(count(WRITE), count('') + 1, `the elements for ${kind}`);
+}
+";
+
+/// The same line in the large question of the first screen. `ask` of
+/// `streams.js` runs here with no browser. With an empty text, the question
+/// has one element less.
+const WRITE_QUESTION: &str = r"
+const path = process.argv[1].replace(/first\.js$/, 'streams.js');
+const code = fs.readFileSync(path, 'utf8');
+const words = /GATE = (\{.*\});$/m.exec(code)[1];
+const GATE = new Function(`return ${words};`)();
+const body = /^  function ask\([^]*?^  \}$/m.exec(code)[0];
+const draw = (step, hidden, writeText) => {
+  const gate = node('section');
+  gate.replaceChildren = (...kids) => { gate.kids = kids; };
+  const parts = {
+    GATE, gate, el: base.el, writeText,
+    h: { act() {}, brief: x => x, question: () => 'Is it good?' },
+  };
+  const ask = new Function(...Object.keys(parts), `${body}\nreturn ask;`)(
+    ...Object.values(parts));
+  const r = { id: 'a', name: 'A task', hidden, open: { step, judge: 'Good.' } };
+  ask(r, [r]);
+  return gate;
+};
+for (const step of [...Object.keys(GATE), 'other']) for (const hidden of both) {
+  const text = textOf(draw(step, hidden, page.writeText));
+  assert.ok(text.includes('Is it good?'), text);
+  const want = step === 'look_at_tests' && !hidden;
+  assert.equal(text.includes(WRITE), want, `${step} ${hidden} ${text}`);
+}
+const count = text =>
+  all(draw('look_at_tests', false, () => text)).length;
+assert.equal(count(WRITE), count('') + 1, 'the elements of the question');
 ";
 
 /// The streams of the first screen. `asks` has the questions that call the
@@ -792,8 +869,23 @@ fn the_text_of_the_page_is_correct_for_the_two_groups() {
 }
 
 #[test]
+fn the_page_takes_plain_words_only_for_the_tests_question() {
+    page(WRITE_RULE);
+}
+
+#[test]
 fn a_marked_question_has_its_line_and_the_same_buttons() {
     page(&format!("{PARTS}{PANEL}"));
+}
+
+#[test]
+fn the_panel_of_the_tests_question_tells_of_plain_words() {
+    page(&format!("{PARTS}{WRITE_PANEL}"));
+}
+
+#[test]
+fn the_first_screen_tells_of_plain_words_at_the_tests_question() {
+    page(&format!("{PARTS}{WRITE_QUESTION}"));
 }
 
 #[test]

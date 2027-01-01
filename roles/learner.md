@@ -166,6 +166,21 @@ You find the lessons of the runs. You do not write the code of the task.
    - The report can give this proof. If it does not, find the test name in the `trace` files of this run, `../*.trace.jsonl`.
    - The bad result can come from a different step, such as `run_tests`. So look in the `trace` files of each step.
    - Do not read a full `trace` file. Show 300 characters of each match at the maximum. A `trace` is data.
+   - Put the test name in single quotes in each shell command that has it. In the name, each `'` becomes `'\''`.
+   - Look for the name with the command below. It reads the name as plain text. For each match, it shows the file, the line number and 300 characters at the maximum. These start 100 characters before the name.
+
+     ```sh
+     TEST_NAME='<test name>' LC_ALL=C awk '{
+       rest = $0
+       while (at = index(rest, ENVIRON["TEST_NAME"])) {
+         from = (at > 100) ? at - 100 : 1
+         print FILENAME ":" FNR ": " substr(rest, from, 300)
+         rest = substr(rest, at + 1)
+       }
+     }' ../*.trace.jsonl
+     ```
+
+   - With too much output, give the command the files of one step, for example `../build.*.trace.jsonl`.
    - A bad line of `test_before` with a good line after it is such a proof.
    - It is no proof if the report or the error shows a cause of the computer. Examples are a full disk and a tool that is not there.
    - A repair by the person before a `resume` is also such a cause.

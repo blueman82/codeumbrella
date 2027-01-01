@@ -2,7 +2,7 @@
 // comes back for question 2, and falls into the history. On a phone it comes in from the top.
 import { THREE, scene, cam, renderer, clamp, over } from './stage.js';
 import { way, Q1, Q2 } from './way.js';
-import { STREAMS, boxHeight, headText } from './first.js';
+import { STREAMS, boxHeight, headText, writeText } from './first.js';
 const smooth = THREE.MathUtils.smoothstep, K = 3.2, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
 export const TINT = ['#5fc9ff', '#a99bff', '#6fe0e8', '#7f8dff', '#c79bff', '#9fb8d8']; // one colour for each project
 
@@ -89,7 +89,7 @@ export function streams(h) {
   function ask(r, l) {
     const i = r.open, [n, can, see] = GATE[i.step] || ['A question', '', 'Look at it'], yes = r.hidden ? '' : can, more = l.length - 1, top = el('i', '', n + (more ? '. ' : '')), f = el('div'), b = (x, a, c) => { const e = el('button', c, x); e.onclick = () => h.act(a, r.id); f.append(e); }, PART = 'The text is very long, so I read only its first part.', all = r.hidden ? '' : (i.judge || '').replace(PART, '').replace(/^\s*[-*•] +/gm, '').trim(), short = all && h.brief(all, 170), text = r.hidden ? 'The text of this project is hidden.' : all ? short + (short.length < all.length ? ' There is more to read.' : '') + (i.judge.includes(PART) ? ` ${PART}` : '') : yes ? 'I have no summary of it. Read it before you answer.' : '';
     if (more) { const e = el('button', 'next', `${more} more ${more === 1 ? 'task waits' : 'tasks wait'} for you`); e.onclick = () => { front = l[(l.indexOf(r) + 1) % l.length].id; gateKey = ''; question(); }; top.append(e); }
-    if (yes) { b(yes, 'yes', 'yes'); b('No, send it back', 'no'); } b(see, 'see', yes ? '' : 'yes'); gate.replaceChildren(top, el('b', '', r.name), el('p', '', h.question(i)), ...(text ? [el('p', 'why', text)] : []), ...(yes ? [] : [el('p', 'why', 'Answer this one in the factory chat.')]), f); return f;
+    const write = writeText(i.step, r.hidden); if (yes) { b(yes, 'yes', 'yes'); b('No, send it back', 'no'); } b(see, 'see', yes ? '' : 'yes'); gate.replaceChildren(top, el('b', '', r.name), el('p', '', h.question(i)), ...(text ? [el('p', 'why', text)] : []), ...(yes ? [] : [el('p', 'why', 'Answer this one in the factory chat.')]), ...(write ? [el('p', 'why', write)] : []), f); return f;
   }
 
   // ---------- the history: one column for each day, from the records. Green merged, pink stopped.

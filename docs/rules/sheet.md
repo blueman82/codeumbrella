@@ -129,6 +129,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
 - `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
+- `recall` gives each text two searches from the project folder. The second one has `--all-projects` and keeps only hits of earlier runs of this project. (D233)
+- The second search keeps one hit for each earlier run. It reads pages until it has 3 runs, with 3 pages at the maximum. (D233)
+- `recall` searches the first line, then the 5 longest texts in single code marks, then the files. (D233)
+- `recall.txt` lists 30 changes of each file of `Files:` at the maximum, from `HEAD` of the work copy. The list comes before the hits. (D233)
+- An error of `git log` gives one line in the file, and the result stays good. (D233)
+- A stop with `Merged before:` holds each task that waits for it. `README.md`, part `## The queue`, tells the next steps. (D233)
 - `recall` reads the task text from the field `task` of `state.json` in the run folder. (D157)
 - If `recall` made no search, its result tells the cause. (D157)
 - An error of `muninn` or of `jq` gives one line in the file, and the result stays good. Only a write error of the file gives a bad result.
@@ -358,8 +364,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - A run writes the two values into its notebook at its start. A goal and its task runs do not use the block. (D230)
 - The machine checks look only at a question that `skip_if` does not skip. With each proof they say yes, and the notebook does not get the status `Waiting`. If not, the note has `The machine checks gave no answer:` and the cause. (D230)
 - The tests question is for the machine checks only after a good and complete last attack. Each attacker writes `No person necessary: plan`, and one writes `New tests: all bad before the code`. No line for the person is there, and `spec.md` has no open part. (D230)
-- The PR question is for them only with good checks for the pushed commit, and a record with no error. The safety part writes `No person necessary: <commit>`. Each example has `agrees:` from the user part. No line `Not run:` or line for the person is there. (D230)
-- A checklist with no open item is also necessary, and no bad `check_joined` after the last answer. No changed path can be a locked folder or a rules page. (D230)
+- The PR question is for them only with good checks for the pushed commit, and a record with no error. The safety part writes `No person necessary: <commit>`. Each example has `agrees:` from the user part. No line `Not run:` or line for the person is there. The last result of `ste_check` has no line `not checked:`. A log with no such result asks nobody. (D230, D234)
+- A checklist with no open item is also necessary, and no bad `check_joined` after the last answer. No changed path can be a protected path or a submodule. Each link at a protected path must be a simple link. `docs/rules/safety.md` tells these two words. (D230, D234)
 - A question for the same work goes to the person. So does a question after 3 answers of the machine checks. (D230)
 - An answer of the machine checks sets the counts of `reset_tries` and the starts of the inspector to 0. (D230)
 - Its line is `The machine checks gave this answer: <names>.` Its event `answered` has `by: machine_checks` and the list `checks`, with no event `asked`. (D230)

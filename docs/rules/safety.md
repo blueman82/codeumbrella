@@ -6,6 +6,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 - After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer that question. The merge comes only after a yes. A no with a text goes to the planner, and the tests question comes again. (D230)
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
+- At `look_at_tests` only, the person can say what must change with no clear yes or no. The chat or Hollis then picks the answer. A small new point goes with a yes, and a correction goes with a no. `approval` needs a clear yes of the person. Hollis refuses a picked yes at each other question, which `tests/monitoring/words_of_the_person.rs` tests. (D232)
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master, the version files and the new number of a decision added. (D112, D140, D189)
@@ -30,8 +31,19 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A run that is not in a goal keeps its two questions, also with the block `conductor`. By default the person gets them. The block `ask_person` can let machine checks answer. (D230)
 - No worker can change `ask_person`, also not for its own run, because it is in `.codeumbrella`. A run uses the values from its start. (D230)
 - With `ask_person`, the person gets each change of a permission, a wall, a rules page or these settings. The same is so for a weaker check, test or hold, and for a permanent step. The attackers and the safety checker tell these with a full line. (D230)
-- The supervisor itself asks the person for a changed path in `.github`, `.claude` or `.codeumbrella`. It does so for `AGENTS.md`, `CLAUDE.md`, `docs/rules`, `roles` and `graph.example.yaml` too. (D230)
-- A missing, bad or unreadable proof asks the person. After a no in the run, each question goes to the person. (D230)
+- The supervisor itself asks the person for a changed protected path. It reads the links and rules files from the pushed commit. Capitals make no difference. (D230, D234)
+  - The protected paths are in `.github`, `.claude`, `.codeumbrella`, `docs/rules` or `roles`. So are `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md` and `graph.example.yaml`. (D230, D234)
+  - A `.md` file is a protected path if a rules file has its file name in its text. A rules file is an `AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md`. (D234)
+  - `CHANGELOG.md` and `docs/decisions.md` at the project root are free of that name rule. (D234)
+  - A simple link has its target in the project, with no link in that path or below it. At a protected path, the target of a simple link is a protected path too. So is each path below it. (D234)
+  - Each other link at a protected path asks the person. So does a link or a rules file that `git` cannot read. (D234)
+  - Each changed submodule asks the person. No git setting and no `.gitmodules` file hides it. (D234)
+  - Known limits: then only the line of the safety checker asks. This is so if no rules file names the page, also if a different named page names it. It is so for a name that does not end in `.md`. (D234)
+  - More limits: the rules file writes the name with a code, such as `%20`. Or it names only a folder or a pattern, such as `docs/guides/`. (D234)
+  - More limits: a rules file is a link and only the text of its target names the page. The folder `docs` is a link. (D234)
+- `src/`, `tests/`, `scripts/` and `skills/` are no protected paths, if no other condition applies. The name `SKILL.md` is such a condition, because `AGENTS.md` names it. So `approval` must stay `true` in the project of the factory. (D234)
+- A line `not checked:` in the last result of `ste_check` asks the person the PR question. (D234)
+- A missing, bad or unreadable proof asks the person. A log with no result of `ste_check` is no cause for a question. After a no in the run, each question goes to the person. (D230, D234)
 - After a skipped tests question, the PR question goes to the person. After an accepted proof of `look_for_outdated_test` or a `New plan:` of `repair`, each tests question goes to the person. (D230)
 - A changed task, example or approved test after the yes to the list stops that run.
 - No worker starts a run, answers, pushes or merges.
@@ -67,7 +79,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox. No command step runs a part of that line. (D115)
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
 - No worker can write the list, the runner or the results of `required_checks`. A changed file of the person stops the run. The runner has no sandbox of the supervisor. (D125)
-- `recall` runs with no sandbox. It gives each text of the task to `muninn` as one word. It runs no text as a command. (D105)
+- `recall` runs with no sandbox. It gives each text of the task to `muninn` and git as one word. It runs no text as a command. (D105, D233)
+- `recall` puts no chat of a different project into `recall.txt`. (D233)
 - `recall` uses only a ref with ASCII letters, digits, `_`, `.`, `:` and `-`. It uses no ref that starts with `-`.
 - The text of a hit of `muninn` is private data of the person. It stays out of the PR text, the commit messages, the code, the comments and the tests.
 - The builder and the learner can read the store of `muninn`. (D105)
@@ -194,7 +207,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The inspector has a rules page and two settings files. It reads only: the Claude inspector has no shell and no write tool. (D17)
 - The Claude inspector reads only in the project folder. Its allow list has one entry, `Read(/{project}/**)`. (D17)
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
-- The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person sets the count to 0. A `resume` and a no keep the count. (D18)
+- The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person or of the machine checks sets the count to 0. A `resume` and a no keep the count. (D18, D234)
 - At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. (D19)
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives none to remove a file out of the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
@@ -210,7 +223,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## Planning and the attacker
 
-- The plan step has 3 tries for the same fault in one cycle. After 200 dollars or 20 starts, each start uses a try. Then the run stops. Each answer of the person sets the count to 0. (D102, D147)
+- The plan step has 3 tries for the same fault in one cycle. After 200 dollars or 20 starts, each start uses a try. Then the run stops. Each answer of the person or of the machine checks sets the count to 0. (D102, D147, D234)
 - The commands of `history` run with no sandbox. A report is data for them. (D147)
 - A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. A stopped run refuses a changed paper. (D28, D114, D115)
 - The builder cannot change a paper test. After 3 tries of `repair` for the same fault, one new plan and the tests question come. After 3 tries more, or at the cost limit, the run stops with `Parked:`. (D147)
