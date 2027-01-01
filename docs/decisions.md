@@ -2979,7 +2979,7 @@ The causes, from the last 14 runs on 29 December 2026 and from subsequent runs:
 
 The solutions:
 
-- The builder hook refuses the command before the shell starts it. We use this one. A supervisor that accepts such a command was rejected, because a refused result becomes accepted. A hook for the checker was rejected, because it changes a checker.
+- The builder hook refuses the command before the shell starts it. We use this one. We rejected a supervisor that accepts such a command, because a refused result then becomes accepted. We rejected a hook for the checker, because it changes a checker.
 - The hook reads quotation marks, comments and `$(...)`. So a mark that is only data gets no refusal. We rejected a refusal of each mark after other text, because it refuses commands that work today.
 - The reviewer and the builder search the full change of the run for the same fault. A new step for the search was rejected.
 - The supervisor gives the version and the two paths to each command of the sheet. A script that finds them itself was rejected, because the command on the `PATH` can be a different one.
