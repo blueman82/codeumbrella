@@ -34,11 +34,11 @@ const NO_LOG: &str = "not checked: the result of the attack (cannot read log.jso
 const PATH: [&str; 9] = [
     "test_before",
     "plan",
-    "attack_plan",
+    "attack_risks",
     "correct_plan",
-    "attack_plan_2",
+    "attack_risks_2",
     "correct_plan_2",
-    "attack_plan_3",
+    "attack_risks_3",
     "correct_plan_3",
     LAST,
 ];
@@ -112,7 +112,10 @@ impl Sim {
 
 impl Worker for Sim {
     fn run(&self, job: &Job) -> Result<Outcome> {
-        self.calls.lock().unwrap().push(job.step.to_owned());
+        // `attack_tests` starts beside `attack_risks`, in each sequence.
+        if !job.step.starts_with("attack_tests") {
+            self.calls.lock().unwrap().push(job.step.to_owned());
+        }
         let bad_words = self.bad_words && job.step == "correct_plan_3";
         let word = if bad_words { "BADWORD" } else { "good" };
         for paper in job.writes {
@@ -124,7 +127,7 @@ impl Worker for Sim {
             Does::Breaks if job.step == LAST => bail!(ERROR),
             Does::Says(ok, said) if job.step == LAST => (ok, said.to_owned()),
             _ => {
-                let ok = !job.step.starts_with("attack_plan");
+                let ok = !job.step.starts_with("attack_");
                 (ok, format!("{} ran", job.step))
             }
         };

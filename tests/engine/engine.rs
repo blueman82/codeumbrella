@@ -45,6 +45,9 @@ impl Worker for Script {
             "check_review",
             "check_security",
             "check_use",
+            "attack_tests",
+            "attack_tests_2",
+            "attack_tests_3",
         ]
         .contains(&job.step)
         {
@@ -126,7 +129,7 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -241,7 +244,7 @@ fn a_bad_check_goes_to_repair_and_back() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -335,7 +338,13 @@ fn a_no_from_the_person_goes_back_to_the_plan() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "plan",
+            "attack_risks"
+        ]
     );
 }
 
@@ -359,7 +368,7 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -368,7 +377,7 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
             "follow_up",
             "check_follow_ups",
             "plan",
-            "attack_plan"
+            "attack_risks"
         ]
     );
     assert!(!run.state.results.contains_key("merge"));
@@ -561,7 +570,13 @@ fn a_step_can_run_again_after_its_own_try_broke_its_papers() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "plan",
+            "attack_risks"
+        ]
     );
 }
 

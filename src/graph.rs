@@ -41,7 +41,8 @@ pub enum Provider {
 #[serde(deny_unknown_fields, default)]
 #[allow(clippy::struct_excessive_bools)] // Each one is a line of the sheet.
 pub struct Step {
-    /// The role of the worker. Its rules page is `roles/<role>.md`.
+    /// The role of the worker. Its rules page is `roles/<role>.md`. A fan
+    /// step can have the role that each of its parts has.
     pub role: Option<String>,
     /// Who does the step.
     #[serde(rename = "type")]
@@ -516,13 +517,20 @@ impl Graph {
             step.on_bad_exit.is_none_or(|code| routes_exit && code != 0),
             "step {name}: on_bad_exit needs a nonzero status and a command with on_bad"
         );
+        let shares = |role: &String| {
+            let mut parts = step.fan.iter().map(|p| self.steps.get(p));
+            parts.all(|p| p.is_none_or(|p| p.role.as_ref() == Some(role)))
+        };
         match (step.kind, &step.role) {
             (Kind::Worker, Some(role)) if !has(role) => {
                 bail!("step {name}: there is no rules page for the role {role}.{hint}")
             }
             (Kind::Worker, None) => bail!("step {name}: a worker step must have a role"),
-            (Kind::Person | Kind::Command | Kind::Fan | Kind::Runs, Some(_)) => {
-                bail!("step {name}: only a worker step has a role")
+            (Kind::Fan, Some(role)) if !shares(role) => {
+                bail!("step {name}: a fan has a role only if each of its parts has that role")
+            }
+            (Kind::Person | Kind::Command | Kind::Runs, Some(_)) => {
+                bail!("step {name}: only a worker step and a fan step have a role")
             }
             _ => {}
         }

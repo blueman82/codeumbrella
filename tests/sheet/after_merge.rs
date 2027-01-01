@@ -275,7 +275,7 @@ impl Worker for Sim {
             "repair" if self.cuts => {
                 commit(&work, CODE, &"mine\n".repeat(LIMIT));
             }
-            "attack_plan" => {
+            "attack_risks" => {
                 self.bases.lock().unwrap().push(base(job.dir));
             }
             "plan" => {}

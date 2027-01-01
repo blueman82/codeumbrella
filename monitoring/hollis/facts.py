@@ -501,6 +501,10 @@ def every_run(places):
                 yield p, path.split('/')[-2], state
 
 
+# The fan of each attack with two attackers, and its steps.
+ATTACKS = {'attack_plan' + t: ('attack_risks' + t, 'attack_tests' + t) for t in ('', '_2', '_3')}
+
+
 def normal(places):
     """Each step in all runs: how many times, the middle time and cost, the bad results, and the middle time of the last 7 days."""
     seconds, dollars, bad, week = {}, {}, {}, {}
@@ -516,6 +520,7 @@ def normal(places):
     # The readers work at the same time, so all of them usually end when the slowest one ends.
     fan = [out[k] for k in ('check_safety', 'check_review', 'check_security', 'check_use') if k in out]
     out |= {'check': max(fan, key=lambda x: x[1])} if fan else {}
+    out |= {name: max((out[k] for k in parts), key=lambda x: x[1]) for name, parts in ATTACKS.items() if all(k in out for k in parts)}
     return out | ({'run_tests': out['check_tests']} if 'check_tests' in out else {})
 
 
@@ -713,7 +718,7 @@ RESULT = dict(Done='merged', Trial='complete, and it merges with its goal', List
 
 def brief(d):
     """The facts for the AI: one line for each fact."""
-    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k not in ('check', 'run_tests')]
+    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k not in ('check', 'run_tests') and not all(p in d['normal'] for p in ATTACKS.get(k, [k + ' ']))]
     for p in d['factory']['projects']:
         if p['hidden']:
             continue

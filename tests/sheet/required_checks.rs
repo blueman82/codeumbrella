@@ -1204,7 +1204,10 @@ impl Worker for Planner {
             let mut all = self.before.lock().unwrap();
             all.push(before.unwrap_or_default());
         }
-        self.calls.lock().unwrap().push(job.step.to_owned());
+        // `attack_tests` starts beside `attack_risks`, in each sequence.
+        if job.step != "attack_tests" {
+            self.calls.lock().unwrap().push(job.step.to_owned());
+        }
         Ok(Outcome {
             ok: true,
             summary: format!("{} ran", job.step),
@@ -1271,7 +1274,7 @@ fn with_the_step_off_the_path_of_a_run_is_as_today() {
     let run = go(&dir, &quiet_sheet(), &worker);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(worker.steps(), ["test_before", "plan", "attack_plan"]);
+    assert_eq!(worker.steps(), ["test_before", "plan", "attack_risks"]);
     assert!(!run.state.results.contains_key(STEP));
     assert!(!dir.join("starts.txt").exists());
 }

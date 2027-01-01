@@ -3512,3 +3512,20 @@ This change ends or changes these sentences:
 - `roles/planner.md`: "Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.
+
+## D208. Two attackers examine a plan at the same time
+
+Date: 1 January 2027.
+
+The cause: since 29 December 2026, 64 runs had 205 plan attacks. They used 14.7 hours, with 4 to 5 minutes for each attack. A plan had 3 attacks on average.
+
+The first three attacks are fans of two attackers. The methods and checks of the attacker page each have one owner. No solution saves two minutes for each attack. Two attackers save approximately 1.1 minutes for each attack, and cost more tokens.
+
+The designs that we compared:
+
+- A fan of two attackers. The plan uses it. No check goes away, and an error of one attacker keeps the result of the other one.
+- One attacker with less text to read. It makes an attack 0.5 minutes shorter at the maximum, and it removes checks.
+- A goal rule that ignores an earlier attack only if the fan has the line `role: attacker`. The plan uses it. Today the sheet check refuses that line in a fan, so no sheet of before gets a weaker yes.
+- A goal rule that finds an attack from the roles of the parts alone. A project with its own fan of attackers then gets a weaker yes, so the plan does not use it.
+
+Rule: `docs/rules/sheet.md`, the lines about the fans of the attack. `roles/attacker.md`, rule 16.
