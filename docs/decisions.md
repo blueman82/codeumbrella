@@ -3808,3 +3808,33 @@ This change ends or changes these sentences:
 - D212: "A line end cuts a sentence, and so does the removal of a copied text." In a dialog, the full line goes away.
 
 Rule: `docs/rules/safety.md`, the lines with the mark D216.
+
+## D217. The other git steps of a task look for links too
+
+Date: 1 January 2027.
+
+The cause: the steps `mark`, `copy_tests` and `set_version` wrote with git in the work copy after a worker, with no sandbox. A link in `.git` could change a different project. The checkers also named the `commondir` error, the file `.git/shallow` and the next step of `status`.
+
+The selected solutions:
+
+- The five steps share one shell text. Its position is `mark`, and the other steps use it by its name. One correction then changes all steps.
+- After an error of the first git read, the step does the look. So the look names `commondir` and gives the next step.
+- In `scripts/set-version`, git ignores `.git/shallow`, as it ignores a grafts file. The script reads the file only to find a shallow clone.
+- `status` and the held text offer no `resume` after a refused work copy. They know this error by its last sentence, directly before the line of the command.
+
+The rejected solutions:
+
+- Each step gets its own copy of the look, or a new step comes before each of the three steps.
+- The look comes before each git read. That moves it away from the first write.
+- The error offers `resume`. The step then stops at the same link again.
+
+The known limits:
+
+- A project that is a shallow clone gives a shallow work copy, and the version script stops. The person runs `git fetch --unshallow` in the project, then starts a new run.
+- A task run of a goal does no look in `set_version`, because it writes nothing there.
+- `resume` itself does not refuse such a run.
+- A worker can write a summary that looks like this error. `status` then offers a new start, which removes no work.
+
+This change ends this sentence of D213: "The other steps that write there do not do this look."
+
+Rule: `docs/rules/merge.md` and `docs/rules/safety.md`, the lines with the mark D217.

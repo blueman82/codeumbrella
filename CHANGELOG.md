@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- A link in `.git` of a work copy also stops the steps `mark`, `copy_tests` and `set_version`. The error for a folder `.git/commondir` gives the next step. Run `codeumbrella init --update`.
+- After a refused work copy, `status` and the held text offer no `resume`. They tell how to start the task again.
+- Breaking: the version script stops for a shallow clone of your project. Run `git fetch --unshallow` in the project folder, then start a new run. A file `.git/shallow` of a work copy also does not hide a merge from the script. Copy `scripts/set-version` to `.codeumbrella/set-version`.
+
+## [0.31.0] - 2027-01-01
+
 ### Changed
 
 - Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.
@@ -1877,7 +1885,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.30.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.31.0...master
+
+[0.31.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.31.0
 
 [0.30.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.30.0
 
