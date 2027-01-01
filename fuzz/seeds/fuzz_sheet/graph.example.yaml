@@ -2032,9 +2032,8 @@ steps:
           $g -C "$c" config include.path ../../../../../.git/config || exit 2
           $g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 2
           $g -C "$c" remote set-head origin --auto || exit 2
-          n=$($g -C "$w" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
-          n=$(printf "%s\\n" "$n" | grep -Evx "core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\\.origin\\.(url|fetch)|branch\\..*\\.(remote|merge)|user\\.(name|email)")
-          if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
+          eval "$3"
+          clean_config "$w"
           # conflicts [<path>...]. `--cached` reads no file of the work copy.
           conflicts() {
             $g -C "$w" -c core.quotePath=false diff --cached --name-only --diff-filter=U -- "$@"
@@ -2108,15 +2107,11 @@ steps:
                 if has two-texts; then
                   count
                   first=$(head -n 1 "$t") || exit 2
-                  # Only the run branch goes to the server, so a correction counts
-                  # only there. The exit status 1 is a `HEAD` with no branch.
-                  s=0
-                  at=$($g -C "$w" symbolic-ref --quiet HEAD) || s=$?
-                  [ "$s" -le 1 ] || exit 2
+                  head_cause "$w"
                   s=0
                   check=1
-                  if [ "$at" != "$own" ]; then
-                    said="HEAD of the work copy is not on $own. Next step: a checkout of codeumbrella/{run} in the work copy."
+                  if [ -n "$cause" ]; then
+                    said=$cause
                     s=3
                     check=
                   elif [ "$n" -ge "$limit" ]; then
@@ -2185,7 +2180,25 @@ steps:
         - sh
         - *take_master_tries
         - *approved_rules
-    history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
+        # The steps `take_master` and `look_for_outdated_test` get this text.
+        - &correction_shell |
+          # `clean_config <folder>` ends the shell with the exit status 2 for a
+          # config name that a clean clone does not have.
+          clean_config() {
+            n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$1" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
+            n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
+            if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
+          }
+          # `head_cause <folder>` sets `cause` when `HEAD` is not on the run
+          # branch. Only that branch goes to the server, so a correction counts
+          # only there. The exit status 1 of git is a `HEAD` with no branch.
+          head_cause() {
+            s=0
+            at=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$1" symbolic-ref --quiet HEAD) || s=$?
+            [ "$s" -le 1 ] || { echo "git cannot read HEAD of the work copy." >&2; exit 2; }
+            cause=
+            [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
+          }
     on_bad: fix_merge
     on_bad_exit: 1
     next: learn
@@ -2291,6 +2304,7 @@ steps:
         - |
           set -uf
           export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          eval "$1"
           r=.codeumbrella/runs/{run}
           w=$r/work
           p=$r/papers/tests
@@ -2370,14 +2384,10 @@ steps:
           if [ "$name" = fix_merge ] && [ -e "$t" ] && [ -f "$script" ] && grep -q two-texts "$script"; then
             first=$(head -n 1 "$t") || stop "Cannot read the record two-texts."
             [ -n "$first" ] || stop "The record two-texts is empty."
-            s=0
-            at=$(g symbolic-ref --quiet HEAD) || s=$?
-            [ "$s" -le 1 ] || stop "git cannot read HEAD of the work copy."
-            [ "$at" = "$h" ] || refuse "HEAD of the work copy is not on $h. Next step: a checkout of codeumbrella/{run} in the work copy."
+            head_cause "$w"
+            [ -z "$cause" ] || refuse "$cause"
             # The script runs with no sandbox, so no other config name is good.
-            n=$(g config --local --includes --list --name-only) || stop "refused, git cannot read the config of the work copy"
-            n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
-            [ -z "$n" ] || stop "refused, the config of the work copy has: $n"
+            clean_config "$w"
             # A worker can move the ref of master, so it gets the merged commit.
             d=$(g -C ../clean symbolic-ref refs/remotes/origin/HEAD) || stop "The copy clean does not name the default branch."
             g update-ref --no-deref "$d" "$c" || stop "git cannot write $d."
@@ -2391,6 +2401,8 @@ steps:
           fi
           ask '"Merged commit: \($c)",
             (bad | .summary | marked, (split("\n")[] | select(startswith("Outdated test:") | not)))' --arg c "$c"
+        - sh
+        - *correction_shell
     max_tries: 20
     on_bad: fix_merge
     on_bad_exit: 1

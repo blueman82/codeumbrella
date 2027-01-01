@@ -11,11 +11,13 @@ use crate::merge_head::{Flow, commit, git, good, pair};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const LOG: &str = "CHANGELOG.md";
 const CARGO: &str = "name = \"codeumbrella\"\nversion = \"40.7.1\"\n";
+
+/// The step between a bad `fix_merge` and `plan`.
+const STEP: &str = "look_for_outdated_test";
 
 /// The record of the errors in the run folder.
 const RECORD: &str = "two-texts";
@@ -269,35 +271,19 @@ fn a_refused_config_starts_no_script_before_the_plan() {
     let mut flow = two_texts();
     assert!(!flow.alone("take_master"), "a good result");
     flow.set_version("# two-texts\n: > \"${0%/*}/script-ran\"\n");
-    let proof = "Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2";
-    let line = json!({"step": "fix_merge", "ok": false, "summary": proof});
-    let log = flow.run.dir.join("log.jsonl");
-    let before = fs::read_to_string(&log).unwrap();
-    fs::write(log, format!("{before}{line}\n")).unwrap();
-    let sheet = common::default_sheet();
-    let step = sheet.step("look_for_outdated_test").unwrap();
-    let words: Vec<String> = step.run[0]
-        .iter()
-        .map(|word| word.replace("{run}", "run-1"))
-        .collect();
-    let start = || {
-        let mut command = Command::new(&words[0]);
-        command.args(&words[1..]);
-        command.current_dir(flow.home().parent().unwrap());
-        common::output(&mut command)
-    };
     let ran = flow.home().join("script-ran");
-
     git(&work(&flow), &["config", "filter.x.clean", "cat"]);
-    let out = start();
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    let error = String::from_utf8_lossy(&out.stderr);
+    flow.fail_fix_merge("Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2");
+    flow.run.state.tries.clear();
+    flow.run.state.at = Some("fix_merge".to_owned());
+    flow.go();
+    flow.stopped_at(STEP);
+    let error = flow.error();
     assert!(error.contains("filter.x.clean"), "{error}");
     assert!(!ran.exists(), "the script of the project ran");
 
     git(&work(&flow), &["config", "--unset", "filter.x.clean"]);
-    let out = start();
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(flow.alone(STEP), "{}", flow.run.state.note);
     assert!(ran.exists(), "the script did not start");
 }
 

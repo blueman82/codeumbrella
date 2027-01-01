@@ -64,9 +64,10 @@ pub const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their own commands here.
-const REAL: [&str; 17] = [
+const REAL: [&str; 18] = [
     "copy_tests",
     "take_master",
+    "look_for_outdated_test",
     "size_check",
     "no_locked_files",
     "push",
@@ -638,6 +639,8 @@ struct Sim {
     /// The commits that master gets while `check_joined` works.
     masters: Mutex<Vec<String>>,
     joined: Mutex<Vec<Joined>>,
+    /// The summary of a bad result of the next `fix_merge`.
+    bad_fix: Mutex<Option<String>>,
 }
 
 impl Sim {
@@ -673,6 +676,11 @@ impl Worker for Sim {
         self.calls.lock().unwrap().push(job.step.to_owned());
         if job.step == "check_joined" {
             return self.check_joined(job);
+        }
+        if job.step == "fix_merge"
+            && let Some(summary) = self.bad_fix.lock().unwrap().take()
+        {
+            return Ok(Outcome { ok: false, summary });
         }
         for paper in job.writes {
             let path = job.dir.join("papers").join(paper);
@@ -1032,6 +1040,11 @@ impl Flow {
         }
         self.sim.masters.lock().unwrap().clone_from(&made);
         made
+    }
+
+    /// The next `fix_merge` gives a bad result with this summary.
+    pub fn fail_fix_merge(&self, summary: &str) {
+        *self.sim.bad_fix.lock().unwrap() = Some(summary.to_owned());
     }
 
     /// The next call of `check_joined` gives this answer.
