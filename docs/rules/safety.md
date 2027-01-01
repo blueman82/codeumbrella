@@ -43,7 +43,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - A stopped run that can continue prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. A run that a cleanup stopped for good gets two different lines. (D209)
-- A run with a refused work copy gets no `resume` line, also in the held text. Its error ends with `Start the task again in a new run.`, and `status` tells how. (D216)
+- A run with a refused work copy gets no `resume` line, also in the held text. Its error ends with `Start the task again in a new run.`, and `status` tells how. (D217)
 - An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D137)
 
 ## Pushes and the clean copy
@@ -52,7 +52,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - `.codeumbrella/set-version` of `set_version`, `take_master` and `join_master` runs with no sandbox. Workers cannot write in `.codeumbrella`, so only the person writes it. `take_master` starts it after its config check (D178). `look_for_outdated_test` also starts it, and does its own config check there. (D213) `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
-- Git ignores `.git/shallow` of the work copy in that script, so a worker cannot hide a merge with it. The script reads the file only to find a shallow clone of the project. Such a clone stops the script, with the next step. (D216)
+- Git ignores `.git/shallow` of the work copy in that script, so a worker cannot hide a merge with it. The script reads the file only to find a shallow clone of the project. Such a clone stops the script, with the next step. (D217)
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.

@@ -12,7 +12,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - After a refused work copy, `status` and the held text offer no `resume`. They tell how to start the task again.
 - Breaking: the version script stops for a shallow clone of your project. Run `git fetch --unshallow` in the project folder, then start a new run. A file `.git/shallow` of a work copy also does not hide a merge from the script. Copy `scripts/set-version` to `.codeumbrella/set-version`.
 
-## [0.30.0] - 2027-01-01
+## [0.31.0] - 2027-01-01
 
 ### Changed
 
@@ -1885,7 +1885,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.30.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.31.0...master
+
+[0.31.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.31.0
 
 [0.30.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.30.0
 
