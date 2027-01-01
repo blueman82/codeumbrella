@@ -180,6 +180,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 61440 bytes for each other file (D186). Only a file that the run changed can give a bad result. A bad result goes to `repair`.
   - A good result writes the tested commit into `tested`. (D134)
 - The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
+  - The same command `check_headings` first reads `title.txt`, also with no `body.md`. It refuses words that stop the GitHub checks or close an issue. (D208)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A UTF-8 `BOM` at the start of the file makes no difference. (D123)
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
@@ -198,6 +199,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `codeumbrella init --update` keeps the `ste` line of the sheet.
 - It also keeps `provider`, `model`, `effort` and `again_model`. It keeps `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. So it does with `enabled` of `global_override`, `checks` and `macos_checks_let_worker_code_read_tokens`. (D206)
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the text.
+- With refused words in `title.txt` from `size_check`, `repair` also changes no file. The writer then corrects the title. (D208)
 - The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
 - A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
 - The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
