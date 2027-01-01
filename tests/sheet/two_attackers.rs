@@ -1,6 +1,9 @@
 //! Tests of the first three attacks of the default sheet. Two attackers look
 //! at a plan at the same time, and each result goes into one report. The
 //! worker and the checker of words are simulated. No Claude, no network.
+//!
+//! They also test the team after these attackers: the checker of their
+//! results, and the fresh attacker.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -15,28 +18,47 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-/// Each attack with two attackers: the fan, its two parts, and the step
-/// after a bad result.
-const ATTACKS: [(&str, [&str; 2], &str); 3] = [
+/// Each attack with two attackers: the fan, its two parts, the checker of its
+/// result, and the correction.
+const ATTACKS: [(&str, [&str; 2], &str, &str); 3] = [
     (
         "attack_plan",
         ["attack_risks", "attack_tests"],
+        "check_attack",
         "correct_plan",
     ),
     (
         "attack_plan_2",
         ["attack_risks_2", "attack_tests_2"],
+        "check_attack_2",
         "correct_plan_2",
     ),
     (
         "attack_plan_3",
         ["attack_risks_3", "attack_tests_3"],
+        "check_attack_3",
         "correct_plan_3",
     ),
 ];
 
 /// The attack of one attacker after the last correction.
 const LAST: &str = "attack_plan_4";
+
+/// The step that gives the fresh attacker no earlier result.
+const HIDE: &str = "before_fresh_attack";
+
+/// The text of that step. The fresh attacker gets only this text.
+const ALONE: &str = "No result of an earlier step is here. Examine the plan as a new one.";
+
+/// The fresh attacker.
+const FRESH: &str = "fresh_attack";
+
+/// The checker of the result of the fresh attacker.
+const CHECK_FRESH: &str = "check_fresh_attack";
+
+/// The correction after the fresh attacker, and the attack after it.
+const FIX_FRESH: &str = "correct_plan_4";
+const CLOSE: &str = "attack_plan_5";
 
 /// The step that makes the text for the tests question.
 const WORDS: &str = "ste_check_plan";
@@ -56,6 +78,13 @@ const RISKS: &str = "no risk\nExamined: a";
 /// A good text of the attacker of the tests.
 const TESTS: &str = "no bad test\nBase commit: 1";
 
+/// A good text of the checker.
+const CHECKED: &str =
+    "no problem\nAttack check: confirmed 0, not correct 0, not known 0, changed weight 0";
+
+/// A good text of the fresh attacker.
+const LOOKED: &str = "no serious fault\nFresh attack: serious 0, small 1";
+
 /// A simulated checker of words that finds no violation.
 const CHECKER: &str = "echo '0 violations'";
 
@@ -70,6 +99,8 @@ struct Start {
 struct Sim {
     /// Each step in this list gives a bad result.
     bad: &'static [&'static str],
+    /// Each checker in this list finds no correct problem.
+    clears: &'static [&'static str],
     /// Each step in this list gives an error in its first start only.
     broken: Mutex<Vec<&'static str>>,
     /// The attackers of the first attack wait for each other.
@@ -89,6 +120,14 @@ impl Sim {
         let starts = self.starts.lock().unwrap();
         let start = starts.iter().find(|s| s.step == step);
         start.map_or_else(String::new, |s| s.before.clone())
+    }
+
+    /// The steps after the first attack, in sequence.
+    fn after_the_attack(&self) -> Vec<String> {
+        let starts = self.starts.lock().unwrap();
+        let first = starts.iter().position(|s| s.step == "check_attack");
+        let after = starts.iter().skip(first.expect("no check_attack"));
+        after.map(|s| s.step.clone()).collect()
     }
 
     /// Tells if the step gives an error in this start.
@@ -120,7 +159,12 @@ impl Worker for Sim {
             let there = || pair.iter().all(|step| self.count(step) == 1);
             common::wait_for(common::SILENCE, "the two attackers", || 0, there);
         }
-        let ok = !self.bad.contains(&job.step);
+        let mut ok = !self.bad.contains(&job.step);
+        // A checker agrees with the attack before it, if it does not clear it.
+        let agrees = job.step.starts_with("check_attack") || job.step == CHECK_FRESH;
+        if agrees && !self.clears.contains(&job.step) {
+            ok &= job.before.is_none_or(|b| b.ok);
+        }
         let summary = format!("{} ran", job.step);
         Ok(Outcome { ok, summary })
     }
@@ -136,14 +180,14 @@ fn put(path: &Path, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// The default sheet for a run in `dir`. The step `ste_check_plan` runs its
-/// full command there. Each other command step does nothing. The sheet has
-/// no inspector, so a stop starts no worker.
+/// The default sheet for a run in `dir`. The steps `ste_check_plan` and
+/// `before_fresh_attack` run their full commands there. Each other command
+/// step does nothing. The sheet has no inspector, so a stop starts no worker.
 fn sheet(dir: &Path) -> Graph {
     let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/", dir.display());
     for (name, step) in &mut graph.steps {
-        if name == WORDS {
+        if [WORDS, HIDE].contains(&name.as_str()) {
             for word in step.run.iter_mut().flatten() {
                 *word = word.replace(".codeumbrella/runs/", &full);
             }
@@ -195,13 +239,13 @@ fn shows_first(run: &Run, want: &str) {
 #[test]
 fn each_of_the_first_three_attacks_is_a_fan_of_two_attackers() {
     let graph = common::default_sheet();
-    for (name, parts, fix) in ATTACKS {
+    for (name, parts, check, _) in ATTACKS {
         let fan = graph.step(name).unwrap();
         assert_eq!(fan.kind, Kind::Fan, "{name}");
         assert_eq!(fan.fan, parts, "{name}");
         assert_eq!(fan.role.as_deref(), Some("attacker"), "{name}");
-        assert_eq!(fan.on_bad.as_deref(), Some(fix), "{name}");
-        assert_eq!(fan.next.as_deref(), Some(WORDS), "{name}");
+        assert_eq!(fan.on_bad.as_deref(), Some(check), "{name}");
+        assert_eq!(fan.next.as_deref(), Some(check), "{name}");
         for part in parts {
             let step = graph.step(part).unwrap();
             assert_eq!(step.kind, Kind::Worker, "{part}");
@@ -213,6 +257,43 @@ fn each_of_the_first_three_attacks_is_a_fan_of_two_attackers() {
         }
     }
     assert_eq!(graph.step(LAST).unwrap().kind, Kind::Worker);
+}
+
+/// An error of one of these steps stops the run. So a missing result cannot
+/// look like a good one.
+#[test]
+fn the_checkers_and_the_fresh_attacker_read_all_and_write_nothing() {
+    let graph = common::default_sheet();
+    let checks = ATTACKS.map(|(_, _, check, _)| (check, "verifier"));
+    let more = [(CHECK_FRESH, "verifier"), (FRESH, "attacker")];
+    for (name, role) in checks.into_iter().chain(more) {
+        let step = graph.step(name).unwrap();
+        assert_eq!(step.kind, Kind::Worker, "{name}");
+        assert_eq!(step.role.as_deref(), Some(role), "{name}");
+        assert_eq!(step.provider, Some(Provider::Claude), "{name}");
+        assert_eq!(step.model.as_deref(), Some("opus"), "{name}");
+        assert_eq!(step.effort.as_deref(), Some("medium"), "{name}");
+        assert_eq!(step.reads, ["spec", "tests", "pr"], "{name}");
+        assert!(step.writes.is_empty(), "{name}: {:?}", step.writes);
+        assert!(!step.error_is_bad, "{name}");
+        let max = (role == "verifier").then_some(100);
+        assert_eq!(step.max_tries, max, "{name}");
+    }
+}
+
+/// An answer at a question starts a new cycle. So each new step with a
+/// maximum gets new tries there.
+#[test]
+fn the_two_questions_give_the_new_steps_new_tries() {
+    let graph = common::default_sheet();
+    for question in [QUESTION, "approval"] {
+        let reset = &graph.step(question).unwrap().reset_tries;
+        let checks = ATTACKS.map(|(_, _, check, _)| check);
+        for name in checks.into_iter().chain([CHECK_FRESH, FIX_FRESH]) {
+            let there = reset.iter().any(|r| r == name);
+            assert!(there, "{question}: no {name}");
+        }
+    }
 }
 
 /// Each attacker waits for the start of the other one. So the run gets to
@@ -232,7 +313,8 @@ fn the_two_attackers_work_at_the_same_time() {
     shows_first(&run, "attack_risks ran\nattack_tests ran");
 }
 
-/// The planner starts one time, with the text of each attacker.
+/// The checker gets the text of each attacker. The planner starts one time,
+/// with the text of the checker.
 #[test]
 fn one_bad_attacker_makes_the_attack_bad() {
     let cases: [&'static [&'static str]; 3] = [
@@ -248,7 +330,8 @@ fn one_bad_attacker_makes_the_attack_bad() {
         let (run, _, _dir) = run_of(&sim);
         asks(&run);
         assert_eq!(sim.count("correct_plan"), 1, "{bad:?}");
-        let before = sim.before("correct_plan");
+        assert_eq!(sim.before("correct_plan"), "check_attack ran", "{bad:?}");
+        let before = sim.before("check_attack");
         for part in ATTACKS[0].1 {
             let word = if bad.contains(&part) { "bad" } else { "good" };
             let want = format!("{part} ({word}): {part} ran");
@@ -269,7 +352,8 @@ fn three_bad_attacks_get_three_corrections_and_then_the_last_attack() {
     };
     let (run, _, _dir) = run_of(&sim);
     asks(&run);
-    for (name, parts, fix) in ATTACKS {
+    for (name, parts, check, fix) in ATTACKS {
+        assert_eq!(sim.count(check), 1, "{check}");
         assert_eq!(sim.count(fix), 1, "{fix}");
         // The fan is no worker.
         assert_eq!(sim.count(name), 0, "{name}");
@@ -278,7 +362,142 @@ fn three_bad_attacks_get_three_corrections_and_then_the_last_attack() {
         }
     }
     assert_eq!(sim.count(LAST), 1);
+    assert_eq!(sim.count(FRESH), 1);
     shows_first(&run, "attack_plan_4 ran");
+}
+
+/// The supervisor gives each worker the result of the step before. The fresh
+/// attacker must get no result of an attack, a check or a correction.
+#[test]
+fn the_fresh_attacker_gets_no_earlier_result() {
+    let all: [&'static [&'static str]; 2] = [&[], &["attack_risks"]];
+    for bad in all {
+        let sim = Sim {
+            bad,
+            ..Sim::default()
+        };
+        let (run, _, _dir) = run_of(&sim);
+        asks(&run);
+        assert_eq!(sim.count(FRESH), 1, "{bad:?}");
+        assert_eq!(sim.before(FRESH), ALONE, "{bad:?}");
+    }
+}
+
+/// The checker finds that a small point is serious, or that each problem is
+/// not correct. Its result selects the next step, not the result of the attack.
+#[test]
+fn the_result_of_the_checker_selects_the_next_step() {
+    let sim = Sim {
+        bad: &["check_attack"],
+        ..Sim::default()
+    };
+    let (run, _, _dir) = run_of(&sim);
+    asks(&run);
+    assert_eq!(sim.count("correct_plan"), 1);
+
+    let sim = Sim {
+        bad: &["attack_risks"],
+        clears: &["check_attack"],
+        ..Sim::default()
+    };
+    let (run, _, _dir) = run_of(&sim);
+    asks(&run);
+    assert_eq!(sim.after_the_attack(), ["check_attack", FRESH]);
+    shows_first(&run, "attack_risks (bad): attack_risks ran\n");
+}
+
+/// The attacks have an end. After the correction of the fresh look, one attack
+/// of that correction comes, and each result of it goes to the question.
+#[test]
+fn a_bad_fresh_look_gets_a_check_one_correction_and_one_attack() {
+    let all: [&'static [&'static str]; 2] = [&[FRESH], &[FRESH, CLOSE]];
+    for bad in all {
+        let sim = Sim {
+            bad,
+            ..Sim::default()
+        };
+        let (run, _, _dir) = run_of(&sim);
+        asks(&run);
+        let want = ["check_attack", FRESH, CHECK_FRESH, FIX_FRESH, CLOSE];
+        assert_eq!(sim.after_the_attack(), want, "{bad:?}");
+        assert_eq!(sim.before(CHECK_FRESH), "fresh_attack ran");
+        let sign = if bad.len() == 2 {
+            "Bad last attack: "
+        } else {
+            ""
+        };
+        shows_first(&run, &format!("{sign}attack_plan_5 ran"));
+    }
+}
+
+/// With no correct problem, the planner changes nothing.
+#[test]
+fn a_cleared_fresh_look_starts_no_correction() {
+    let sim = Sim {
+        bad: &[FRESH],
+        clears: &[CHECK_FRESH],
+        ..Sim::default()
+    };
+    let (run, _, _dir) = run_of(&sim);
+    asks(&run);
+    let want = ["check_attack", FRESH, CHECK_FRESH];
+    assert_eq!(sim.after_the_attack(), want);
+    let note = &run.state.note;
+    let want = "fresh_attack (bad): fresh_attack ran";
+    assert!(note.contains(want), "{note}");
+}
+
+/// A missing result of the checker or of the fresh attacker stops the run.
+#[test]
+fn an_error_of_a_new_step_stops_the_run_and_it_starts_again() {
+    for broken in ["check_attack", FRESH] {
+        let sim = Sim {
+            broken: Mutex::new(vec![broken]),
+            ..Sim::default()
+        };
+        let (mut run, graph, _dir) = run_of(&sim);
+        let note = run.state.note.clone();
+        assert_eq!(run.state.status, Status::Stopped, "{note}");
+        assert_eq!(run.state.at.as_deref(), Some(broken), "{note}");
+        run.go(&graph, &roles(), &sim).unwrap();
+        asks(&run);
+        assert_eq!(sim.count(broken), 2, "{broken}");
+        assert_eq!(sim.count("attack_risks"), 1, "{broken}");
+    }
+}
+
+/// A no starts a new plan, so the fresh look comes again.
+#[test]
+fn after_a_no_the_fresh_look_comes_again() {
+    let sim = Sim::default();
+    let (mut run, graph, _dir) = run_of(&sim);
+    asks(&run);
+    run.answer(false, "Change one test.").unwrap();
+    run.go(&graph, &roles(), &sim).unwrap();
+    asks(&run);
+    assert_eq!(sim.count("check_attack"), 2);
+    assert_eq!(sim.count(FRESH), 2);
+}
+
+/// A bad build or a bad repair makes a new plan after the yes. The fresh look
+/// comes again for that plan.
+#[test]
+fn after_a_new_plan_the_fresh_look_comes_again() {
+    let all: [&'static [&'static str]; 2] = [&["build"], &["check_tests", "repair"]];
+    for bad in all {
+        let sim = Sim {
+            bad,
+            ..Sim::default()
+        };
+        let (mut run, graph, _dir) = run_of(&sim);
+        asks(&run);
+        run.answer(true, "").unwrap();
+        run.go(&graph, &roles(), &sim).unwrap();
+        asks(&run);
+        for step in ["plan", "check_attack", FRESH] {
+            assert_eq!(sim.count(step), 2, "{bad:?} {step}");
+        }
+    }
 }
 
 /// An error of one attacker stops the run, as an error of one attacker alone
@@ -323,7 +542,7 @@ fn a_bad_result_stays_after_an_error_of_the_other_attacker() {
     run.go(&graph, &roles(), &sim).unwrap();
     asks(&run);
     assert_eq!(sim.count("correct_plan"), 1);
-    let before = sim.before("correct_plan");
+    let before = sim.before("check_attack");
     let want = "attack_risks (bad): attack_risks ran";
     assert!(before.contains(want), "{before}");
 }
@@ -333,15 +552,17 @@ fn a_bad_result_stays_after_an_error_of_the_other_attacker() {
 // ---------------------------------------------------------------------
 
 /// The spec names this test as good before the change. In this sheet, each
-/// attack has one attacker, as in the default sheet of before.
+/// attack has one attacker, as in the default sheet of before. It has no
+/// checker of the attack and no fresh look.
 #[test]
 fn a_sheet_with_one_attacker_for_each_attack_continues_to_work() {
     let dir = common::temp_folder("one-attacker");
     let mut graph = sheet(&dir);
-    for (name, _, fix) in ATTACKS {
+    for (name, _, _, fix) in ATTACKS {
         let mut step = graph.step(LAST).unwrap().clone();
         step.error_is_bad = false;
         step.on_bad = Some(fix.to_owned());
+        step.next = Some(WORDS.to_owned());
         graph.steps.insert(name.to_owned(), step);
     }
     graph.check(&roles()).unwrap();
@@ -354,7 +575,7 @@ fn a_sheet_with_one_attacker_for_each_attack_continues_to_work() {
     assert_eq!(sim.count("attack_plan"), 1);
     assert_eq!(sim.before("correct_plan"), "attack_plan ran");
     assert_eq!(sim.count("attack_plan_2"), 1);
-    for (_, parts, _) in ATTACKS {
+    for (_, parts, _, _) in ATTACKS {
         for part in parts {
             assert_eq!(sim.count(part), 0, "{part}");
         }
@@ -378,7 +599,7 @@ fn around<'a>(text: &'a str, name: &str) -> (&'a str, &'a str) {
 /// attackers have this model and this effort.
 fn sheet_of_before(text: &str, model: &str, effort: &str) -> String {
     let mut text = text.to_owned();
-    for (name, parts, fix) in ATTACKS {
+    for (name, parts, _, fix) in ATTACKS {
         let (before, after) = around(&text, name);
         let step = format!(
             "  {name}:
@@ -428,7 +649,7 @@ fn an_update_gives_the_two_attackers_to_a_sheet_of_before() {
     let found = fs::read_to_string(&path).unwrap();
     assert_eq!(found, format!("{new}{mine}"));
     let graph = Graph::load(&path, &roles()).unwrap();
-    for (name, parts, _) in ATTACKS {
+    for (name, parts, _, _) in ATTACKS {
         assert_eq!(graph.step(name).unwrap().fan, parts, "{name}");
     }
 }
@@ -447,7 +668,7 @@ fn an_update_names_the_own_model_and_effort_of_each_attack() {
     put(&dir.join(".codeumbrella/defaults/graph.yaml"), &old);
 
     let text = cu(&dir, &["init", "--update"]);
-    for (name, _, _) in ATTACKS {
+    for (name, _, _, _) in ATTACKS {
         for own in ["model: claude-opus-5-6", "effort: high"] {
             let (key, _) = own.split_once(':').unwrap();
             let want = format!("Removed setting: {key}, in the step {name}. Your value: {own}.");
@@ -576,6 +797,129 @@ fn the_text_of_an_attacker_is_data_for_the_step() {
     assert_eq!(text_for(&log), format!("{said}\n{said}"));
 }
 
+/// The log lines of the steps after an attack. The step that hides the result
+/// has its line before the fresh attacker.
+fn team(check: &str, checked: (bool, &str), fresh: (bool, &str)) -> String {
+    let mut log = entry(check, checked.0, checked.1);
+    log += &entry(HIDE, true, "no result");
+    log += &entry(FRESH, fresh.0, fresh.1);
+    log
+}
+
+/// The text has the result of each worker that looked at this plan. The step
+/// that hides the result does not show.
+#[test]
+fn the_question_shows_the_attack_then_the_check_then_the_fresh_look() {
+    let first = attack("", (false, "one fault"), (true, TESTS));
+    let fix = entry("correct_plan", true, "corrected");
+    let second = attack("_2", (true, RISKS), (true, TESTS));
+    let more = team("check_attack_2", (true, CHECKED), (true, LOOKED));
+    let log = [
+        first,
+        entry("check_attack", false, "confirmed"),
+        fix,
+        second,
+        more,
+    ];
+    let want = format!(
+        "{RISKS}\n{TESTS}\ncheck_attack_2 (good): {CHECKED}\nfresh_attack (good): {LOOKED}"
+    );
+    assert_eq!(text_for(&log.concat()), want);
+}
+
+/// A bad result keeps its name and `(bad)`, also after a checker that found no
+/// correct problem. The first lines `Not complete:` come first.
+#[test]
+fn a_bad_or_cut_result_of_the_team_stays_visible() {
+    let good = attack("", (true, RISKS), (true, TESTS));
+    let bad = attack("", (true, RISKS), (false, "one fault"));
+    let cut = format!("Not complete: a trial\n{CHECKED}");
+    let cut_look = format!("Not complete: a count\n{LOOKED}");
+
+    let log = bad + &team("check_attack", (true, CHECKED), (true, LOOKED));
+    let want = format!(
+        "{RISKS}\nattack_tests (bad): one fault\ncheck_attack (good): {CHECKED}\nfresh_attack (good): {LOOKED}"
+    );
+    assert_eq!(text_for(&log), want);
+
+    let log = good.clone() + &team("check_attack", (true, &cut), (true, &cut_look));
+    let want = format!(
+        "Not complete: a trial\nNot complete: a count\n{RISKS}\n{TESTS}\ncheck_attack (good): {CHECKED}\nfresh_attack (good): {LOOKED}"
+    );
+    assert_eq!(text_for(&log), want);
+
+    let mut log = good + &team("check_attack", (true, CHECKED), (false, "one fault"));
+    log += &entry(CHECK_FRESH, true, "not correct");
+    let want = format!(
+        "{RISKS}\n{TESTS}\ncheck_attack (good): {CHECKED}\nfresh_attack (bad): one fault\ncheck_fresh_attack (good): not correct"
+    );
+    assert_eq!(text_for(&log), want);
+}
+
+/// The log keeps the results of the plan before. They are not about the new
+/// plan, so they do not show.
+#[test]
+fn the_results_of_an_earlier_plan_do_not_show() {
+    let good = attack("", (true, RISKS), (true, TESTS));
+    let mut old = attack("", (true, "old risk"), (true, "old test"));
+    old += &team("check_attack", (true, "old check"), (false, "old fault"));
+    old += &entry(CHECK_FRESH, true, "old result");
+    let more = team("check_attack", (true, CHECKED), (true, LOOKED));
+    let full =
+        format!("{RISKS}\n{TESTS}\ncheck_attack (good): {CHECKED}\nfresh_attack (good): {LOOKED}");
+    for cause in [QUESTION, "build"] {
+        let new = entry(cause, false, "a cause") + &entry("plan", true, "planned");
+        let log = format!("{old}{new}{good}{more}");
+        assert_eq!(text_for(&log), full, "{cause}");
+        // The same is correct for a new plan with no result of a new step.
+        let log = format!("{old}{new}{good}");
+        assert_eq!(text_for(&log), format!("{RISKS}\n{TESTS}"), "{cause}");
+    }
+}
+
+/// The log can have more than one line of a step for the same plan. A step can
+/// start again after an error. In a goal, the full team can also start again
+/// after a correction of the words. Only the newest results show.
+#[test]
+fn a_repeated_step_shows_only_its_last_result() {
+    let good = attack("", (true, RISKS), (true, TESTS));
+    let more = team("check_attack", (true, CHECKED), (true, LOOKED));
+    let full =
+        format!("{RISKS}\n{TESTS}\ncheck_attack (good): {CHECKED}\nfresh_attack (good): {LOOKED}");
+
+    let log = [
+        good.clone(),
+        entry("check_attack", false, "Step check_attack: old error"),
+        entry("check_attack", true, CHECKED),
+        entry(HIDE, true, "no result"),
+        entry(FRESH, false, "Step fresh_attack: old error"),
+        entry(FRESH, true, LOOKED),
+    ];
+    assert_eq!(text_for(&log.concat()), full);
+
+    let mut old = attack("", (true, "old risk"), (false, "old test"));
+    old += &team("check_attack", (true, "old check"), (false, "old fault"));
+    old += &entry(CHECK_FRESH, true, "old result");
+    old += &entry(WORDS, false, "1 violations");
+    old += &entry("correct_words", true, "corrected");
+    old += &entry(WORDS, true, "old text");
+    assert_eq!(text_for(&format!("{old}{good}{more}")), full);
+}
+
+/// The plan changed after the fresh look, so only the attack of that change
+/// shows.
+#[test]
+fn after_the_last_correction_only_the_last_attack_shows() {
+    let start = attack("", (true, RISKS), (true, TESTS));
+    let mut start = start + &team("check_attack", (true, CHECKED), (false, "one fault"));
+    start += &entry(CHECK_FRESH, false, "confirmed");
+    start += &entry(FIX_FRESH, true, "corrected");
+    for (ok, want) in [(true, "a fault"), (false, "Bad last attack: a fault")] {
+        let log = start.clone() + &entry(CLOSE, ok, "a fault");
+        assert_eq!(text_for(&log), want);
+    }
+}
+
 // ---------------------------------------------------------------------
 // The tests question that stays away
 // ---------------------------------------------------------------------
@@ -618,26 +962,40 @@ fn skips(log: &str) -> Option<String> {
     out.status.success().then_some(text)
 }
 
-/// This is a wall. Only two good and complete attackers keep the question
-/// away.
+/// This is a wall. Only a good and complete team keeps the question away.
 #[test]
-fn the_question_stays_away_only_after_two_good_and_complete_attackers() {
+fn the_question_stays_away_only_after_a_good_and_complete_team() {
     let mut start = entry("build", false, "tests/a.rs is bad.");
     start += &entry("plan", true, "planned");
     let good = attack("", (true, RISKS), (true, TESTS));
+    let (checked, looked) = ((true, CHECKED), (true, LOOKED));
+    let more = team("check_attack", checked, looked);
     let want = "No tests question. Changed paper tests: tests/a.rs";
-    let found = skips(&format!("{start}{good}"));
+    let found = skips(&format!("{start}{good}{more}"));
     assert_eq!(found.as_deref(), Some(want));
 
     let cut = "Not complete: the lint\nno fault";
     let bad = attack("", (true, RISKS), (false, "one fault"));
     let fix = entry("correct_plan", true, "corrected");
     let second = attack("_2", (true, RISKS), (true, TESTS));
+    let more_2 = team("check_attack_2", checked, looked);
+    let fault = (false, "one fault");
+    let bad_look = team("check_attack", checked, fault);
+    let cleared = entry(CHECK_FRESH, true, "not correct");
     let logs = [
-        attack("", (true, cut), (true, TESTS)),
-        attack("", (true, RISKS), (true, cut)),
-        bad.clone(),
-        format!("{bad}{fix}{second}"),
+        attack("", (true, cut), (true, TESTS)) + &more,
+        attack("", (true, RISKS), (true, cut)) + &more,
+        format!("{bad}{more}"),
+        format!("{bad}{fix}{second}{more_2}"),
+        // No check, no fresh look, or no result of the two.
+        good.clone(),
+        format!("{good}{}", entry("check_attack", true, CHECKED)),
+        format!("{good}{}", entry(FRESH, true, LOOKED)),
+        format!("{good}{}", team("check_attack", (true, cut), looked)),
+        format!("{good}{}", team("check_attack", checked, (true, cut))),
+        format!("{good}{}", team("check_attack", fault, looked)),
+        format!("{good}{bad_look}"),
+        format!("{good}{bad_look}{cleared}"),
     ];
     for log in logs {
         assert_eq!(skips(&format!("{start}{log}")), None, "{log}");

@@ -1,5 +1,6 @@
 //! Tests of the step `attack_plan_4` of the default sheet. It attacks the
-//! last correction of a plan, and each result of it goes to the question.
+//! last correction of a plan, and each bad result of it goes to the question.
+//! After a good result, the fresh attacker examines the plan.
 //! The worker and the checker of words are simulated. No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -15,10 +16,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-/// The new step.
+/// The attack after the third correction.
 const LAST: &str = "attack_plan_4";
 
-/// The step after it, in a good and in a bad result.
+/// The attack after the correction of the fresh look.
+const CLOSE: &str = "attack_plan_5";
+
+/// The step before the fresh attacker, and the fresh attacker.
+const HIDE: &str = "before_fresh_attack";
+const FRESH: &str = "fresh_attack";
+
+/// The step that makes the text for the question.
 const WORDS: &str = "ste_check_plan";
 
 /// The planner step for a violation of the words.
@@ -30,15 +38,19 @@ const ERROR: &str = "the worker used all its minutes";
 /// The result of `ste_check_plan` when it cannot read the log.
 const NO_LOG: &str = "not checked: the result of the attack (cannot read log.jsonl)";
 
-/// The steps of a run with four attacks and no violation.
-const PATH: [&str; 9] = [
+/// The steps of a run with four attacks and no violation, up to the last
+/// attack.
+const PATH: [&str; 12] = [
     "test_before",
     "plan",
     "attack_risks",
+    "check_attack",
     "correct_plan",
     "attack_risks_2",
+    "check_attack_2",
     "correct_plan_2",
     "attack_risks_3",
+    "check_attack_3",
     "correct_plan_3",
     LAST,
 ];
@@ -127,7 +139,9 @@ impl Worker for Sim {
             Does::Breaks if job.step == LAST => bail!(ERROR),
             Does::Says(ok, said) if job.step == LAST => (ok, said.to_owned()),
             _ => {
-                let ok = !job.step.starts_with("attack_");
+                // Each of the three checkers agrees with its bad attack.
+                let bad = ["attack_", "check_attack"];
+                let ok = !bad.iter().any(|b| job.step.starts_with(b));
                 (ok, format!("{} ran", job.step))
             }
         };
@@ -203,29 +217,34 @@ fn result_for(log: Option<&str>) -> String {
 #[test]
 fn the_last_correction_goes_to_an_attack_with_a_different_claude_model() {
     let graph = common::default_sheet();
-    let step = graph.step(LAST).expect("no step attack_plan_4");
-    assert_eq!(step.kind, Kind::Worker);
-    assert_eq!(step.role.as_deref(), Some("attacker"));
-    assert_eq!(step.provider, Some(Provider::Claude));
-    assert!(step.model.is_some(), "no model");
-    assert_ne!(step.model, graph.step("plan").unwrap().model);
-    assert_eq!(step.reads, ["spec", "tests", "pr"]);
-    assert!(step.writes.is_empty(), "{:?}", step.writes);
-    for (name, from) in &graph.steps {
-        let to = Some(LAST.to_owned());
-        let goes = [&from.next, &from.on_bad].contains(&&to);
-        assert_eq!(goes, name == "correct_plan_3", "{name}");
+    for (last, fix) in [(LAST, "correct_plan_3"), (CLOSE, "correct_plan_4")] {
+        let step = graph.step(last).unwrap_or_else(|e| panic!("{last}: {e}"));
+        assert_eq!(step.kind, Kind::Worker, "{last}");
+        assert_eq!(step.role.as_deref(), Some("attacker"), "{last}");
+        assert_eq!(step.provider, Some(Provider::Claude), "{last}");
+        assert!(step.model.is_some(), "{last}: no model");
+        assert_ne!(step.model, graph.step("plan").unwrap().model, "{last}");
+        assert_eq!(step.reads, ["spec", "tests", "pr"], "{last}");
+        assert!(step.writes.is_empty(), "{last}: {:?}", step.writes);
+        for (name, from) in &graph.steps {
+            let to = Some(last.to_owned());
+            let goes = [&from.next, &from.on_bad].contains(&&to);
+            assert_eq!(goes, name == fix, "{last}: {name}");
+        }
     }
 }
 
+/// A bad result of the two starts no correction, so the attacks have an end.
 #[test]
-fn each_result_of_the_last_attack_goes_to_the_check_of_the_words() {
+fn each_bad_result_of_the_last_attack_goes_to_the_check_of_the_words() {
     let graph = common::default_sheet();
-    let step = graph.step(LAST).expect("no step attack_plan_4");
-    assert_eq!(step.next.as_deref(), Some(WORDS));
-    assert_eq!(step.on_bad.as_deref(), Some(WORDS));
-    assert!(step.error_is_bad, "an error stops the run");
-    assert!(step.max_tries.is_none(), "{:?}", step.max_tries);
+    for (last, next) in [(LAST, HIDE), (CLOSE, WORDS)] {
+        let step = graph.step(last).unwrap_or_else(|e| panic!("{last}: {e}"));
+        assert_eq!(step.next.as_deref(), Some(next), "{last}");
+        assert_eq!(step.on_bad.as_deref(), Some(WORDS), "{last}");
+        assert!(step.error_is_bad, "an error of {last} stops the run");
+        assert!(step.max_tries.is_none(), "{last}: {:?}", step.max_tries);
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -244,8 +263,10 @@ fn a_bad_last_attack_starts_no_correction_and_shows_first_at_the_question() {
 fn a_good_last_attack_shows_its_result_with_no_word_about_a_bad_one() {
     let sim = Sim::new(Does::Says(true, "no fault"), false);
     let (run, _, _dir) = at_question(&sim, false);
-    assert_eq!(sim.calls(), PATH);
-    shows_first(&run, "no fault");
+    let mut want = PATH.to_vec();
+    want.push(FRESH);
+    assert_eq!(sim.calls(), want);
+    shows_first(&run, "no fault\nfresh_attack (good): fresh_attack ran");
     let note = &run.state.note;
     assert!(!note.contains("Bad last attack"), "{note}");
 }
@@ -307,8 +328,10 @@ fn the_sign_comes_after_a_first_line_not_complete_only() {
         (true, "a", "a"),
     ];
     for (ok, said, want) in cases {
-        let found = result_for(Some(&entry(LAST, ok, said)));
-        assert_eq!(found, want, "{ok} {said:?}");
+        for last in [LAST, CLOSE] {
+            let found = result_for(Some(&entry(last, ok, said)));
+            assert_eq!(found, want, "{last} {ok} {said:?}");
+        }
     }
 }
 
@@ -370,12 +393,13 @@ fn in_a_goal_a_bad_last_attack_comes_to_the_question_with_no_new_attack() {
     shows_first(&run, "Bad last attack: one fault");
 }
 
+/// The attack before the fresh look starts again, and then the fresh look.
 #[test]
 fn in_a_goal_a_correction_of_the_words_starts_the_last_attack_again() {
     let sim = Sim::new(Does::Says(true, "no fault"), true);
     let (run, _, _dir) = at_question(&sim, true);
     let mut want = PATH.to_vec();
-    want.extend([FIX, LAST]);
+    want.extend([FRESH, FIX, LAST, FRESH]);
     assert_eq!(sim.calls(), want);
     assert_eq!(sim.count("correct_plan_3"), 1);
     assert_eq!(run.state.attacks, 1);

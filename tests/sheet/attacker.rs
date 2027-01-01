@@ -1,5 +1,6 @@
 //! Tests of the plan attacker: its step in the sheet, its role files, and its
-//! settings. The worker is simulated. No Claude, no Codex.
+//! settings. They also test the role files of the checker of its results. The
+//! worker is simulated. No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -14,10 +15,13 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::{env, fs};
 
-const FILES: [&str; 3] = [
+const FILES: [&str; 6] = [
     "roles/attacker.md",
     "roles/attacker.claude.json",
     "roles/attacker.codex.txt",
+    "roles/verifier.md",
+    "roles/verifier.claude.json",
+    "roles/verifier.codex.txt",
 ];
 
 fn root() -> PathBuf {
@@ -61,29 +65,42 @@ fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
         assert_eq!(part.reads, ["spec", "tests", "pr"], "{name}");
         assert_eq!(part.writes, [] as [String; 0], "{name}");
     }
-    assert_eq!(attack.on_bad.as_deref(), Some("correct_plan"));
-    assert_eq!(attack.next.as_deref(), Some("ste_check_plan"));
     let plan = graph.step("plan").unwrap();
     assert_eq!(plan.next.as_deref(), Some("attack_plan"));
     assert_eq!(plan.max_tries, Some(3));
-    // Four attacks at the maximum, in one line. After each of the first three
-    // bad attacks, the planner corrects the plan. Each result of the last
-    // attack goes to the check of the words, and then to the person.
+    // The attacks are in one line. A checker looks at the result of each of the
+    // first three. After a bad check, the planner corrects the plan. After the
+    // last good attack, a fresh attacker looks one time. Its correction gets
+    // one attack. Then the words get a check, and the person sees the tests.
     let line = [
-        ("attack_plan", "correct_plan", "ste_check_plan"),
+        ("attack_plan", "check_attack", "check_attack"),
+        ("check_attack", "correct_plan", "before_fresh_attack"),
         ("correct_plan", "", "attack_plan_2"),
-        ("attack_plan_2", "correct_plan_2", "ste_check_plan"),
+        ("attack_plan_2", "check_attack_2", "check_attack_2"),
+        ("check_attack_2", "correct_plan_2", "before_fresh_attack"),
         ("correct_plan_2", "", "attack_plan_3"),
-        ("attack_plan_3", "correct_plan_3", "ste_check_plan"),
+        ("attack_plan_3", "check_attack_3", "check_attack_3"),
+        ("check_attack_3", "correct_plan_3", "before_fresh_attack"),
         ("correct_plan_3", "", "attack_plan_4"),
-        ("attack_plan_4", "ste_check_plan", "ste_check_plan"),
+        ("attack_plan_4", "ste_check_plan", "before_fresh_attack"),
+        ("before_fresh_attack", "", "fresh_attack"),
+        ("fresh_attack", "check_fresh_attack", "ste_check_plan"),
+        ("check_fresh_attack", "correct_plan_4", "ste_check_plan"),
+        ("correct_plan_4", "", "attack_plan_5"),
+        ("attack_plan_5", "ste_check_plan", "ste_check_plan"),
     ];
     for (name, on_bad, next) in line {
         let step = graph.step(name).unwrap();
-        let attacker = name.starts_with("attack");
-        let role = if attacker { "attacker" } else { "planner" };
-        assert_eq!(step.role.as_deref(), Some(role), "{name}");
-        assert_eq!(step.writes.is_empty(), attacker, "{name}");
+        let role = match name.split('_').next() {
+            Some("correct") => Some("planner"),
+            Some("check") => Some("verifier"),
+            // No AI hides the result.
+            Some("before") => None,
+            _ => Some("attacker"),
+        };
+        assert_eq!(step.role.as_deref(), role, "{name}");
+        let planner = role == Some("planner");
+        assert_eq!(!step.writes.is_empty(), planner, "{name}");
         assert_eq!(step.on_bad.as_deref().unwrap_or(""), on_bad, "{name}");
         assert_eq!(step.next.as_deref(), Some(next), "{name}");
     }
@@ -95,7 +112,7 @@ fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
 }
 
 #[test]
-fn the_three_role_files_exist_and_init_writes_them() {
+fn the_role_files_exist_and_init_writes_them() {
     for rel in FILES {
         assert!(!text(rel).trim().is_empty(), "{rel} is empty");
     }
@@ -107,13 +124,22 @@ fn the_three_role_files_exist_and_init_writes_them() {
         assert_eq!(fs::read_to_string(&written).unwrap(), text(rel), "{rel}");
     }
     // `init --update` puts a missing file back.
-    let gone = dir.join(".codeumbrella/roles/attacker.codex.txt");
-    fs::remove_file(&gone).unwrap();
-    assert!(cu(&dir, &["init", "--update"]));
-    assert_eq!(
-        fs::read_to_string(&gone).unwrap(),
-        text("roles/attacker.codex.txt")
-    );
+    for rel in ["roles/attacker.codex.txt", "roles/verifier.md"] {
+        let gone = dir.join(".codeumbrella").join(rel);
+        fs::remove_file(&gone).unwrap();
+        assert!(cu(&dir, &["init", "--update"]));
+        assert_eq!(fs::read_to_string(&gone).unwrap(), text(rel), "{rel}");
+    }
+}
+
+/// The checker of the attack has the walls of the attacker. It can do a small
+/// trial in the temp folder, and it can write no paper.
+#[test]
+fn the_verifier_has_the_settings_of_the_attacker() {
+    let claude = text("roles/verifier.claude.json");
+    assert_eq!(claude, text("roles/attacker.claude.json"));
+    let codex = text("roles/verifier.codex.txt");
+    assert_eq!(codex, text("roles/attacker.codex.txt"));
 }
 
 fn list(value: &Value) -> Vec<&str> {
@@ -204,6 +230,10 @@ impl Worker for Script {
             ok = *left == 0;
             *left = left.saturating_sub(1);
         }
+        // The checker agrees with the attack before it.
+        if job.step.starts_with("check_attack") {
+            ok = job.before.is_none_or(|b| b.ok);
+        }
         Ok(Outcome {
             ok,
             summary: format!("{} ran", job.step),
@@ -231,7 +261,16 @@ fn a_good_attack_result_goes_to_the_person() {
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(worker.calls(), ["test_before", "plan", "attack_risks"]);
+    assert_eq!(
+        worker.calls(),
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
+        ]
+    );
 }
 
 #[test]
@@ -249,8 +288,11 @@ fn one_bad_attack_gets_one_correction_and_a_second_attack() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
             "correct_plan",
-            "attack_risks_2"
+            "attack_risks_2",
+            "check_attack_2",
+            "fresh_attack"
         ]
     );
 }
@@ -271,10 +313,13 @@ fn an_attacker_that_is_always_bad_gets_four_attacks_and_then_the_person_sees_the
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
             "correct_plan",
             "attack_risks_2",
+            "check_attack_2",
             "correct_plan_2",
             "attack_risks_3",
+            "check_attack_3",
             "correct_plan_3",
             "attack_plan_4"
         ]
@@ -299,8 +344,12 @@ fn a_no_from_the_person_still_goes_to_the_planner_and_the_attacker() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "plan",
-            "attack_risks"
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
         ]
     );
 }
@@ -475,9 +524,13 @@ fn after_a_bad_build_with_a_commit_the_attack_sees_the_code_from_before() {
         "test_before",
         "plan",
         "attack_risks",
+        "check_attack",
+        "fresh_attack",
         "build",
         "plan",
         "attack_risks",
+        "check_attack",
+        "fresh_attack",
     ];
     assert_eq!(calls, want);
     // The work copy holds the commit of the bad build.
