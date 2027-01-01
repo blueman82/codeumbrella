@@ -21,6 +21,7 @@ mod init_update;
 mod kill_repair;
 mod leftover_lock;
 mod linked_stop;
+mod lock_number;
 mod needs;
 mod note_control;
 mod own_words;
