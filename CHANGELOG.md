@@ -13,6 +13,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.31.0] - 2027-01-01
 
+### Fixed
+
+- A link in `.git` of a work copy also stops the steps `mark`, `copy_tests` and `set_version`. The error for a folder `.git/commondir` gives the next step. Run `codeumbrella init --update`.
+- After a refused work copy, `status` and the held text offer no `resume`. They tell how to start the task again.
+- Breaking: the version script stops for a shallow clone of your project. Run `git fetch --unshallow` in the project folder, then start a new run. A file `.git/shallow` of a work copy also does not hide a merge from the script. Copy `scripts/set-version` to `.codeumbrella/set-version`.
+
+## [0.31.0] - 2027-01-01
+
 ### Changed
 
 - Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.

@@ -1,21 +1,30 @@
-//! Tests of `take_master` and `look_for_outdated_test` of the default sheet.
-//! A worker puts a link into the folder `.git` of its work copy. Git writes
-//! through such a link, so the two steps look for links before they write.
-//! The git folders are actual ones.
+//! Tests of the five steps of the default sheet that write with git in the
+//! work copy after a worker. A worker puts a link into the folder `.git` of its
+//! work copy. Git writes through such a link, so each of the steps looks for
+//! links before it writes. The git folders are actual ones.
 
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
 use crate::merge_head::{Flow, commit, git};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
 
-/// The two steps that write with git in the work copy.
-const STEPS: [&str; 2] = ["take_master", "look_for_outdated_test"];
+/// The steps that write with git in the work copy.
+const STEPS: [&str; 5] = [
+    "mark",
+    "copy_tests",
+    "take_master",
+    "look_for_outdated_test",
+    "set_version",
+];
+
+/// The steps whose look for links is new.
+const NEW: [&str; 3] = ["mark", "copy_tests", "set_version"];
 
 /// The branch of the run.
 const BRANCH: &str = "refs/heads/codeumbrella/run-1";
@@ -26,13 +35,36 @@ const MASTER: &str = "refs/remotes/origin/master";
 /// The ref of the run branch of the server in the work copy.
 const TRACK: &str = "refs/remotes/origin/codeumbrella/run-1";
 
+/// The ref that the version script of these tests writes.
+const VERSION: &str = "refs/codeumbrella/version";
+
 /// The proof of a builder. The file is in the paper `tests` of the run.
 const PROOF: &str = "Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2";
 
+/// The end of each error of the look. `status` reads this sentence.
+const NEXT: &str = "Start the task again in a new run.";
+
+/// The sentence directly before `NEXT` in each error of the look.
+const WALL: &str = "Do not open, change or remove a file through this path.";
+
+/// Words of an instruction to remove the link.
+const REMOVALS: [&str; 4] = ["remove", "delete", "unlink", "rm "];
+
+/// The first line of the function that looks for links.
+const LOOK: &str = "look_for_links() {";
+
+/// A version script. Its usual start writes a ref in the work copy.
+const SCRIPT: &str = r#"# two-texts
+[ -z "${2-}" ] || exit 0
+git -C "$1" update-ref refs/codeumbrella/version HEAD
+"#;
+
 /// Symbolic links of a worker. Each one has its path in `.git` and its target
 /// in the `.git` of a different project.
-const LINKS: [(&str, &str); 4] = [
+const LINKS: [(&str, &str); 6] = [
     ("refs/remotes/origin", "refs/heads"),
+    ("refs/codeumbrella", "refs/heads"),
+    ("refs/heads/codeumbrella", "refs/heads"),
     ("logs/refs/remotes/origin", "refs/heads"),
     ("logs", "logs"),
     ("info/exclude", "HEAD"),
@@ -64,6 +96,10 @@ fn base(flow: &Flow) -> &Path {
     flow.server.parent().unwrap()
 }
 
+fn project(flow: &Flow) -> PathBuf {
+    flow.home().parent().unwrap().to_owned()
+}
+
 fn work(flow: &Flow) -> PathBuf {
     flow.run.dir.join("work")
 }
@@ -72,12 +108,13 @@ fn git_folder(flow: &Flow) -> PathBuf {
     work(flow).join(".git")
 }
 
-/// A run with a good correction and a proof. Each of the two steps writes the
-/// ref of master, because that ref is at a different commit.
+/// A run with a good correction and a proof. `take_master` and
+/// `look_for_outdated_test` write the ref of master, because that ref is at a
+/// different commit.
 fn with_a_correction() -> Flow {
     let flow = Flow::at_approval();
     let work = work(&flow);
-    flow.set_version("# two-texts\nexit 0\n");
+    flow.set_version(SCRIPT);
     let head = git(&work, &["rev-parse", "HEAD"]);
     let record = flow.run.dir.join("two-texts");
     fs::write(record, format!("{head}\n")).unwrap();
@@ -131,44 +168,85 @@ fn copy_files(from: &Path, to: &Path) {
     }
 }
 
-/// The command of a step in the project folder.
-fn command(flow: &Flow, name: &str) -> Command {
+/// Runs the commands of a step in the project folder, as the supervisor does.
+/// It stops at the first bad one. Gives the output of the last command.
+fn start(flow: &Flow, name: &str) -> Output {
     let sheet = common::default_sheet();
     let step = sheet.step(name).unwrap();
-    let [words] = &step.run[..] else {
-        panic!("not one command: {:?}", step.run);
-    };
-    let own = |word: &String| word.replace("{run}", "run-1");
-    let words: Vec<String> = words.iter().map(own).collect();
-    let mut command = Command::new(&words[0]);
-    command.args(&words[1..]);
-    command.current_dir(flow.home().parent().unwrap());
-    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
-    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
-    command
-}
-
-fn start(flow: &Flow, name: &str) -> Output {
-    common::output(&mut command(flow, name))
+    let mut last = None;
+    for words in &step.run {
+        let own = |word: &String| word.replace("{run}", "run-1");
+        let words: Vec<String> = words.iter().map(own).collect();
+        let mut command = Command::new(&words[0]);
+        command.args(&words[1..]).current_dir(project(flow));
+        command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+        command.env("GIT_CONFIG_SYSTEM", "/dev/null");
+        let out = common::output(&mut command);
+        let good = out.status.success();
+        last = Some(out);
+        if !good {
+            break;
+        }
+    }
+    last.expect("the step has no command")
 }
 
 fn error(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
-/// The two steps stop with the exit status 2. The error has the path of
-/// `.git` with `bad` at its end. No file of `.git` or of `other` changes.
-fn refuses(flow: &Flow, bad: &str, other: &Path) {
-    let bad = format!("work/.git{bad}");
-    let before = [texts(&git_folder(flow)), texts(other)];
-    for step in STEPS {
+/// The error ends with `WALL` and the next step. Its other text does not tell
+/// the person to remove the link.
+fn gives_the_next_step(step: &str, error: &str) {
+    let text = error.trim_end().strip_suffix(NEXT);
+    let text = text.and_then(|t| t.trim_end().strip_suffix(WALL));
+    let text = text.unwrap_or_else(|| panic!("{step}: no next step: {error}"));
+    let text = text.to_lowercase();
+    for word in REMOVALS {
+        assert!(!text.contains(word), "{step}: {word:?} is in: {error}");
+    }
+}
+
+/// Each of these steps stops with the exit status 2. The error has `bad`, and
+/// it ends with the next step. No file of `kept` changes.
+fn stops(flow: &Flow, steps: &[&str], bad: &str, kept: &[&Path]) {
+    let look = || kept.iter().map(|p| texts(p)).collect::<Vec<_>>();
+    let before = look();
+    for step in steps {
         let out = start(flow, step);
         let error = error(&out);
         assert_eq!(out.status.code(), Some(2), "{bad}, {step}: {error}");
-        assert!(error.contains(&bad), "{step}: no {bad}: {error}");
-        let after = [texts(&git_folder(flow)), texts(other)];
-        assert!(after == before, "{bad}, {step}: a file changed: {error}");
+        assert!(error.contains(bad), "{step}: no {bad}: {error}");
+        gives_the_next_step(step, &error);
+        assert!(look() == before, "{bad}, {step}: a file changed: {error}");
     }
+}
+
+/// All steps stop. The error has the path of `.git` with `bad` at its end. No
+/// file of `.git` or of `other` changes.
+fn refuses(flow: &Flow, bad: &str, other: &Path) {
+    let bad = format!("work/.git{bad}");
+    stops(flow, &STEPS, &bad, &[&git_folder(flow), other]);
+}
+
+/// With one text, a correction of the look changes all five steps. The sheet
+/// gives that text to each step by its name.
+#[test]
+fn the_five_steps_share_one_text_of_the_look() {
+    let sheet = common::default_sheet();
+    let shared = |name: &str| -> Vec<String> {
+        let words = sheet.step(name).unwrap().run.iter().flatten();
+        words.filter(|w| w.contains(LOOK)).cloned().collect()
+    };
+    let first = shared("take_master");
+    assert_eq!(first.len(), 1, "take_master: {first:?}");
+    for name in STEPS {
+        assert_eq!(shared(name), first, "{name} has a different text");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = fs::read_to_string(root.join("graph.example.yaml")).unwrap();
+    let copies = text.lines().filter(|l| l.trim() == LOOK).count();
+    assert_eq!(copies, 1, "the sheet has {copies} texts of the look");
 }
 
 /// The trial of the no. The log of the symbolic ref is at the position of the
@@ -201,7 +279,7 @@ fn a_symbolic_link_in_the_git_folder_changes_no_file_of_a_project() {
 /// file `commondir`. The worker made that folder, and it has a link to the
 /// branches of a different project.
 #[test]
-fn a_shared_folder_of_a_worker_stops_the_two_steps() {
+fn a_shared_folder_of_a_worker_stops_each_step() {
     for name in ["commondir", "COMMONDIR"] {
         let flow = with_a_correction();
         let other = second_project(&flow);
@@ -219,9 +297,33 @@ fn a_shared_folder_of_a_worker_stops_the_two_steps() {
     }
 }
 
+/// Git itself cannot read a folder `commondir` or an empty file. It then stops
+/// before it does a command of the step. The error of the look is about
+/// `commondir`, not about the folder that git uses.
+#[test]
+fn a_commondir_that_git_cannot_read_also_gives_the_next_step() {
+    for kind in ["folder", "empty file"] {
+        let flow = with_a_correction();
+        let folder = git_folder(&flow);
+        let path = folder.join("commondir");
+        if kind == "folder" {
+            fs::create_dir(path).unwrap();
+        } else {
+            fs::write(path, "").unwrap();
+        }
+        stops(&flow, &STEPS, "work/.git/commondir", &[&folder]);
+        // The error of git itself also has that path.
+        for step in STEPS {
+            let error = error(&start(&flow, step));
+            let late = error.contains("is not the folder");
+            assert!(!late, "{kind}, {step}: {error}");
+        }
+    }
+}
+
 /// Git writes into `FETCH_HEAD` and `MERGE_MSG` if they are there.
 #[test]
-fn a_second_hard_link_of_a_ref_or_a_log_stops_the_two_steps() {
+fn a_second_hard_link_of_a_ref_or_a_log_stops_each_step() {
     let flow = with_a_correction();
     for name in FILES {
         let path = git_folder(&flow).join(name);
@@ -240,7 +342,7 @@ fn a_second_hard_link_of_a_ref_or_a_log_stops_the_two_steps() {
 /// The folder `.git` has a different path. The work copy has a link to it, or
 /// a file with its path.
 #[test]
-fn a_git_folder_at_a_different_path_stops_the_two_steps() {
+fn a_git_folder_at_a_different_path_stops_each_step() {
     let flow = with_a_correction();
     let path = git_folder(&flow);
     let moved = base(&flow).join("moved");
@@ -252,9 +354,46 @@ fn a_git_folder_at_a_different_path_stops_the_two_steps() {
     refuses(&flow, "", &moved);
 }
 
+/// Git goes up to the project folder when the work copy has no usable folder
+/// `.git`. Then it writes there. `merge_walls.rs` tests the other two steps.
+#[test]
+fn with_no_usable_git_folder_the_new_steps_write_nothing_into_the_project() {
+    for name in [".git", ".git/HEAD"] {
+        let flow = with_a_correction();
+        let gone = flow.run.dir.join("gone");
+        fs::rename(work(&flow).join(name), gone).unwrap();
+        let home = project(&flow).join(".git");
+        stops(&flow, &NEW, "run-1/work/.git is not", &[&home]);
+    }
+}
+
+/// With no folder `.git`, git reads the config of the project. `copy_tests`
+/// must not give a name of that config as the error.
+#[test]
+fn with_no_git_folder_copy_tests_shows_no_config_error_of_the_project() {
+    let flow = with_a_correction();
+    let home = project(&flow);
+    git(&home, &["config", "alias.one", "status"]);
+    let gone = flow.run.dir.join("gone");
+    fs::rename(git_folder(&flow), gone).unwrap();
+    let bad = "run-1/work/.git is not a folder";
+    stops(&flow, &["copy_tests"], bad, &[&home.join(".git")]);
+}
+
+#[test]
+fn a_work_copy_that_is_a_link_stops_the_new_steps() {
+    let flow = with_a_correction();
+    let moved = base(&flow).join("moved");
+    fs::rename(work(&flow), &moved).unwrap();
+    symlink(&moved, work(&flow)).unwrap();
+    let folder = moved.join(".git");
+    let bad = "run-1/work is a symbolic link";
+    stops(&flow, &NEW, bad, &[&folder]);
+}
+
 /// Git can write into this folder, but no command can list its links.
 #[test]
-fn a_folder_that_the_look_cannot_read_stops_the_two_steps() {
+fn a_folder_that_the_look_cannot_read_stops_each_step() {
     let flow = with_a_correction();
     let other = base(&flow).join("other.txt");
     fs::write(&other, "one\n").unwrap();
@@ -272,6 +411,46 @@ fn a_folder_that_the_look_cannot_read_stops_the_two_steps() {
         let text = fs::read_to_string(&other).unwrap();
         assert_eq!(text, "one\n", "{step}: {out:?}");
     }
+}
+
+/// The look comes before the first write of `mark`, so the record of an
+/// earlier yes stays. `copy_tests` keeps no list after a bad result.
+#[test]
+fn a_refused_step_keeps_the_record_of_the_yes_and_no_list_of_tests() {
+    let flow = with_a_correction();
+    let other = second_project(&flow);
+    let link = git_folder(&flow).join("logs");
+    put_link(&other.join("logs"), &link);
+    let yes = flow.run.dir.join("said-yes");
+    fs::create_dir_all(&yes).unwrap();
+    fs::write(yes.join("earlier"), "one\n").unwrap();
+    let before = texts(&yes);
+    let list = flow.run.dir.join("approved-tests");
+    assert!(list.is_file(), "the run has no list");
+    for step in ["mark", "copy_tests"] {
+        let out = start(&flow, step);
+        assert_eq!(out.status.code(), Some(2), "{step}: {out:?}");
+    }
+    assert!(texts(&yes) == before, "mark changed the record of the yes");
+    assert!(!list.exists(), "the list stays after a bad result");
+}
+
+/// A task run of a goal sets no version, so the step writes nothing in the
+/// work copy. This test is good before the code.
+#[test]
+fn set_version_does_no_look_in_a_task_run_of_a_goal() {
+    let flow = with_a_correction();
+    let other = second_project(&flow);
+    put_link(&other.join("logs"), &git_folder(&flow).join("logs"));
+    let path = flow.run.dir.join("state.json");
+    let text = fs::read_to_string(&path).unwrap();
+    let mut state: Value = serde_json::from_str(&text).unwrap();
+    state["goal"] = json!("run-2");
+    fs::write(&path, state.to_string()).unwrap();
+    let before = texts(&other);
+    let out = start(&flow, "set_version");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(texts(&other) == before, "a file changed: {out:?}");
 }
 
 /// The fetch writes the two names. The step removes no ref and starts no
@@ -299,7 +478,7 @@ fn an_error_of_git_for_a_name_of_the_fetch_stops_take_master() {
     let tools = common::temp_folder("linked-git");
     common::put_tool(&tools, "git", GIT);
     let before = texts(&git_folder(&flow));
-    let mut command = command(&flow, "take_master");
+    let mut command = flow.command("take_master");
     let path = env::var("PATH").unwrap();
     command.env("PATH", format!("{}:{path}", tools.display()));
     let out = common::output(&mut command);
@@ -311,7 +490,7 @@ fn an_error_of_git_for_a_name_of_the_fetch_stops_take_master() {
 /// Git itself can give an object a second hard link, in a clone of a folder.
 /// This test is good before the code.
 #[test]
-fn a_usual_work_copy_is_good_for_the_two_steps() {
+fn a_usual_work_copy_is_good_for_each_step() {
     let mut flow = with_a_correction();
     let work = work(&flow);
     let head = git(&work, &["rev-parse", "HEAD"]);
@@ -319,6 +498,12 @@ fn a_usual_work_copy_is_good_for_the_two_steps() {
     let object = git_folder(&flow).join("objects").join(folder);
     let twin = base(&flow).join("twin");
     fs::hard_link(object.join(file), twin).unwrap();
+    for step in ["mark", "copy_tests", "set_version"] {
+        let out = start(&flow, step);
+        assert_eq!(out.status.code(), Some(0), "{step}: {out:?}");
+    }
+    // The version script started.
+    git(&work, &["rev-parse", "--verify", VERSION]);
     let out = start(&flow, "look_for_outdated_test");
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let path = flow.run.dir.join("default-commit.txt");

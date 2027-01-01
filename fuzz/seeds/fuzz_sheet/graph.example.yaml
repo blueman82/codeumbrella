@@ -1600,6 +1600,10 @@ steps:
   # files and the paper `tests` must be the same as at that step. If not, the
   # run stops, and the text gives the next step.
   #
+  # A worker can put a link into the folder `.git` of the work copy. So before
+  # its first write, the step looks for links there, as `take_master` does. A
+  # refusal gives the exit status 2, and the step changes nothing.
+  #
   # A worker can write the git config of the work copy, and `update-ref` can
   # start a hook. So each call has `-c core.hooksPath=/dev/null`. Such a config
   # can also start a fetch for an object that is not there. So each call has
@@ -1612,6 +1616,7 @@ steps:
         - |
           export GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
+          eval "$2"
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
           d=$r/required-checks
           if [ -e "$d" ]; then
@@ -1627,6 +1632,7 @@ steps:
             [ -z "$changed" ] || again "Changed after required_checks: $changed" ", and remove $d/hashes to accept the change"
             paper=$(paper_hash) && [ "$paper" = "$(head -n 1 "$d/good")" ] || again "The paper tests changed after required_checks" ""
           fi
+          look_for_links "$r/work"
           rm -rf "$r/said-yes" || exit 1
           if [ -d "$r/papers/spec" ] && [ -d "$r/papers/tests" ]; then
             mkdir "$r/said-yes" && cp -R "$r/papers/spec" "$r/papers/tests" "$r/said-yes/" || exit 1
@@ -1647,6 +1653,51 @@ steps:
           g bundle create ../new-work.bundle refs/codeumbrella/before..HEAD
         - sh
         - *check_hashes
+        # The steps `mark`, `copy_tests`, `take_master`,
+        # `look_for_outdated_test` and `set_version` get this text.
+        - &correction_shell |
+          walled_git() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects "$@"; }
+          # `clean_config <folder>` ends the shell with the exit status 2 for a
+          # config name that a clean clone does not have.
+          clean_config() {
+            # Without the folder `.git`, the config is the one of the project.
+            [ -d "$1/.git" ] || look_stop "$1/.git is not a folder."
+            # Git cannot read a folder `.git/commondir`, and the look names it.
+            n=$(walled_git -C "$1" config --local --includes --list --name-only) || { look_for_links "$1"; echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
+            # With no name left, `grep` gives the exit status 1.
+            n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)') || true
+            if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
+          }
+          # `head_cause <folder>` sets `cause` when `HEAD` is not on the run
+          # branch. Only that branch goes to the server, so a correction counts
+          # only there. The exit status 1 is a `HEAD` with no branch.
+          head_cause() {
+            s=0
+            at=$(walled_git -C "$1" symbolic-ref --quiet HEAD) || s=$?
+            [ "$s" -le 1 ] || { echo "cannot read HEAD of the work copy." >&2; exit 2; }
+            cause=
+            [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
+          }
+          # `look_for_links <folder>` ends the shell with the exit status 2 if a
+          # write in `.git` of that folder can change a file of a different
+          # place. Its variables have names that no step uses.
+          look_stop() {
+            printf '%s\n' "refused, $1 Do not open, change or remove a file through this path. Start the task again in a new run." >&2
+            exit 2
+          }
+          look_for_links() {
+            look=$1/.git
+            [ ! -L "$1" ] || look_stop "$1 is a symbolic link."
+            [ ! -L "$look" ] && [ -d "$look" ] || look_stop "$look is not a folder."
+            # Git itself can give an object a second hard link.
+            found=$(find "$look" \( -type l -o -type f -links +1 ! -path "$look/objects/*" \) -print) || look_stop "no look can read each folder of $look."
+            [ -z "$found" ] || look_stop "a symbolic link or a second hard link is at: $found"
+            # The disk can open this path also for a name with capital letters.
+            [ ! -e "$look/commondir" ] || look_stop "$look/commondir names a shared folder."
+            # Git goes up to the folder of the project with no usable folder.
+            used=$(walled_git -C "$1" rev-parse --git-dir) || used=
+            [ "$used" = .git ] || look_stop "$look is not the folder that the work copy uses."
+          }
       - [env, GIT_ALLOW_PROTOCOL=none, git, -c, core.hooksPath=/dev/null, -C, ".codeumbrella/runs/{run}/work", update-ref, refs/codeumbrella/before, HEAD]
     next: copy_tests
 
@@ -1673,6 +1724,10 @@ steps:
   # `take_master` refuses gives a bad result. So does a link or a file with a
   # second hard link in the paper. A link on a target path is refused too. So is
   # a path with `.git`, `.github`, `.claude` or `.codeumbrella`.
+  #
+  # Before its first git command that writes, the step looks for links in the
+  # folder `.git`, as `take_master` does. A refusal of that look, or of the
+  # config name, gives the exit status 2.
   #
   # Each refusal comes before the first copy. A bad result stops the run.
   #
@@ -1707,13 +1762,12 @@ steps:
           b=codeumbrella/{run}
           rm -f "$r/approved-tests"
           eval "$1"
+          eval "$2"
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects --literal-pathspecs -C "$w" "$@"; }
           # The same call with the temporary index.
           i() { (export GIT_INDEX_FILE=../approved-text/now/index; g "$@"); }
           no() { echo "refused, $1" >&2; exit 1; }
-          n=$(g config --local --includes --list --name-only) || no "git cannot read the config of the work copy"
-          n=$(printf "%s\n" "$n" | grep -Evx "core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)") || true
-          [ -z "$n" ] || no "the config of the work copy has: $n"
+          clean_config "$w"
           u=$(g ls-files --unmerged)
           if [ -n "$u" ] || g rev-parse --quiet --verify MERGE_HEAD >/dev/null; then no "a merge that did not complete in the work copy: $w"; fi
           [ -d "$p" ] && [ ! -L "$p" ] || no "the paper tests is not a folder: $p"
@@ -1721,6 +1775,7 @@ steps:
           bad=$(cd "$p" && find . \( ! -type d ! -type f -o -type f ! -links 1 -o -iname .git -o -iname .github -o -iname .claude -o -iname .codeumbrella -o -name "*$nl*" \) -print)
           [ -z "$bad" ] || no "the paper tests has: $bad"
           list=$(cd "$p" && find . -type f ! -path ./README.md)
+          look_for_links "$w"
           if g rev-parse --quiet --verify "refs/heads/$b" >/dev/null; then g checkout --quiet "$b" --; else g checkout --quiet -b "$b"; fi
           IFS=$nl; set -f; set -- $list; unset IFS
           for f; do
@@ -1911,6 +1966,7 @@ steps:
             done < "$list"
             printf '%s' "$bad"
           )
+        - *correction_shell
     next: build
 
   # A builder writes the code and commits it.
@@ -2225,7 +2281,9 @@ steps:
   # link at each level, a second hard link of a file that is not below
   # `.git/objects`, and `.git/commondir` give the exit status 2. The same
   # applies if `work` or `.git` is a link, if `.git` is no folder that git uses,
-  # or if the look cannot read a folder.
+  # or if the look cannot read a folder. Git itself cannot read a folder or an
+  # empty file `.git/commondir`. After that error of the config look, the step
+  # starts the look, which names the path and the next step.
   #
   # The fetch also writes through a symbolic ref, which can move a branch. With
   # a symbolic ref at one of the two names, the step removes nothing. It gives
@@ -2447,46 +2505,7 @@ steps:
         - sh
         - *take_master_tries
         - *approved_rules
-        # The steps `take_master` and `look_for_outdated_test` get this text.
-        - &correction_shell |
-          walled_git() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects "$@"; }
-          # `clean_config <folder>` ends the shell with the exit status 2 for a
-          # config name that a clean clone does not have.
-          clean_config() {
-            n=$(walled_git -C "$1" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
-            n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
-            if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
-          }
-          # `head_cause <folder>` sets `cause` when `HEAD` is not on the run
-          # branch. Only that branch goes to the server, so a correction counts
-          # only there. The exit status 1 is a `HEAD` with no branch.
-          head_cause() {
-            s=0
-            at=$(walled_git -C "$1" symbolic-ref --quiet HEAD) || s=$?
-            [ "$s" -le 1 ] || { echo "cannot read HEAD of the work copy." >&2; exit 2; }
-            cause=
-            [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
-          }
-          # `look_for_links <folder>` ends the shell with the exit status 2 if a
-          # write in `.git` of that folder can change a file of a different
-          # place. Its variables have names that no step uses.
-          look_stop() {
-            printf '%s\n' "refused, $1 Do not open, change or remove a file through this path. Start the task again in a new run." >&2
-            exit 2
-          }
-          look_for_links() {
-            look=$1/.git
-            [ ! -L "$1" ] || look_stop "$1 is a symbolic link."
-            [ ! -L "$look" ] && [ -d "$look" ] || look_stop "$look is not a folder."
-            # Git itself can give an object a second hard link.
-            found=$(find "$look" \( -type l -o -type f -links +1 ! -path "$look/objects/*" \) -print) || look_stop "no look can read each folder of $look."
-            [ -z "$found" ] || look_stop "a symbolic link or a second hard link is at: $found"
-            # The disk can open this path also for a name with capital letters.
-            [ ! -e "$look/commondir" ] || look_stop "$look/commondir names a shared folder."
-            # Git goes up to the folder of the project with no usable folder.
-            used=$(walled_git -C "$1" rev-parse --git-dir) || used=
-            [ "$used" = .git ] || look_stop "$look is not the folder that the work copy uses."
-          }
+        - *correction_shell
     history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
@@ -2556,7 +2575,8 @@ steps:
   # copy gets the look of `take_master`. The step then looks for links in the
   # folder `.git` of the work copy, as `take_master` does. A refusal of that
   # look stops the run with the exit status 2. Then the step writes the merged
-  # commit into the ref of the default branch.
+  # commit into the ref of the default branch. If git cannot read the work
+  # copy before that, the step also starts the look.
   #
   # A bad correction, also a different `HEAD`, goes to `fix_merge` with the
   # summary and the cause. A good one removes the record, and the run goes on.
@@ -2650,7 +2670,7 @@ steps:
             fi
           done
           unset IFS
-          u=$(g ls-files --unmerged) || stop "git cannot read the work copy."
+          u=$(g ls-files --unmerged) || { look_for_links "$w"; stop "git cannot read the work copy."; }
           if [ -n "$u" ] || [ -e "$w/.git/MERGE_HEAD" ]; then refuse "The merge is open in the work copy, with no commit."; fi
           [ -f "$r/default-commit.txt" ] || refuse "The run has no merge of the default branch: no default-commit.txt."
           c=$(cat "$r/default-commit.txt") || stop "Cannot read default-commit.txt."
@@ -2792,6 +2812,11 @@ steps:
   # `-c core.fsmonitor=false`, and a commit `-c core.hooksPath=/dev/null` and
   # `--no-verify`. Stop with an error if the copy has a git filter.
   # A run of a goal sets no version here. `copy_trial` sets it for the goal.
+  #
+  # A worker can put a link into the folder `.git` of the work copy. So before
+  # the script, the step looks for links there, as `take_master` does. A
+  # refusal gives the exit status 2, and the run stops. A task run of a goal
+  # starts no script, so it does no look.
   set_version:
     type: command
     run:
@@ -2799,12 +2824,18 @@ steps:
         - -c
         - |
           goal=$(jq -r '.goal // empty' .codeumbrella/runs/{run}/state.json 2> /dev/null) || goal=
-          [ -n "$goal" ] || sh .codeumbrella/set-version ".codeumbrella/runs/{run}/work" || exit 1
+          if [ -z "$goal" ]; then
+            eval "$1"
+            look_for_links ".codeumbrella/runs/{run}/work"
+            sh .codeumbrella/set-version ".codeumbrella/runs/{run}/work" || exit 1
+          fi
           t=$(jq -er .task .codeumbrella/runs/{run}/state.json) || exit 2
           nl=$(printf '\nx'); nl=${nl%x}
           case $nl$t in *"${nl}Limit check:"*) ;; *) exit 0 ;; esac
           echo "not an error: the task has a limit, check_limit comes next" >&2
           exit 77
+        - sh
+        - *correction_shell
     on_bad: check_limit
     on_bad_exit: 77
     next: write_pr

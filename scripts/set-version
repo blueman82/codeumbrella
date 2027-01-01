@@ -48,8 +48,10 @@
 set -eu
 # The changelog can have bytes that are not UTF-8.
 export LC_ALL=C
-# A worker can write `.git/info/grafts` of the work copy.
+# A worker can write `.git/info/grafts` and `.git/shallow` of the work copy.
+# With a commit in the second file, git sees no parent of it.
 export GIT_GRAFT_FILE=/dev/null
+export GIT_SHALLOW_FILE=/dev/null
 work=$1
 # Empty for a usual start, else `same`, `look` or `check`.
 mode=
@@ -294,6 +296,18 @@ stage_of() {
   fi
   stage="$tmp/out/$stage"
 }
+# A clone of a shallow project has no parent of some commits, and git cannot
+# read its history. The file `.git/shallow` names those commits.
+if [ -f .git/shallow ]; then
+  while read -r commit; do
+    parents=$(g cat-file commit "$commit" 2> /dev/null | sed -n '/^$/q;s/^parent //p')
+    for parent in $parents; do
+      g cat-file -e "$parent" 2> /dev/null && continue
+      echo "set-version: the work copy is a shallow clone, so it does not have the full history of the project. Next step: run \`git fetch --unshallow\` in the project folder. Then start a new run of the task." >&2
+      exit 1
+    done
+  done < .git/shallow
+fi
 # Each commit on master that set a version, the oldest first. The last one is
 # the base commit, which set the version of today.
 commits=$(g log --no-show-signature --first-parent --reverse --format='%H %cs' "$master" -- Cargo.toml) ||
