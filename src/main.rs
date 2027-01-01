@@ -3579,10 +3579,10 @@ fn replace_file(path: &Path, data: &[u8], mode: Option<fs::Permissions>) -> Resu
     done.with_context(at)
 }
 
-/// The name of the temp file or temp folder of a merge. It is out of the
-/// project, so that a merge leaves no file in `.codeumbrella`.
+/// The path of the temp file or temp folder of a merge. It is in the folder of
+/// the factory, because no worker can write there.
 fn merge_temp() -> PathBuf {
-    env::temp_dir().join(format!("codeumbrella-default-{}", std::process::id()))
+    Path::new(HOME).join(format!("codeumbrella-default-{}", std::process::id()))
 }
 
 /// Puts the new default into a changed file. It keeps the changes of the

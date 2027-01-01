@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Security
+
+- `codeumbrella init --update` keeps its temp files in `.codeumbrella`. So a Codex worker can no longer change them in the temp folder.
+
 ### Fixed
 
 - The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
