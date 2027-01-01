@@ -14,7 +14,6 @@ mod goal_card;
 mod hollis;
 mod hollis_skip;
 mod last_attack;
-mod pressed_options;
 mod pressed_words;
 mod push;
 mod queue_names;

@@ -162,6 +162,18 @@ for mark in ('\u202e', '\u200b', '\u2800'):
     has_no_words('look_at_tests', mark, False)
 ";
 
+/// Hollis can start the command with an option before `answer`.
+const OPTIONS: &str = r"
+run = shop + '/.codeumbrella/runs/run-1'
+os.makedirs(run)
+text = 'The person gave this yes. Keep the lint.'
+args = ['--sheet', 'my.yaml', 'answer', 'run-1', 'approval', 'yes', text]
+act.record_press(shop, args)
+with open(run + '/pressed.jsonl') as f:
+    found = json.loads(f.read())
+assert found == dict(step='approval', answer='yes', text=text), found
+";
+
 /// Runs a script of this file with `python3`.
 fn python(script: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -204,4 +216,9 @@ fn an_answer_with_no_press_does_not_name_the_person() {
 #[test]
 fn a_hidden_mark_goes_out_of_the_text() {
     python(HIDDEN);
+}
+
+#[test]
+fn an_option_before_answer_does_not_change_the_record() {
+    python(OPTIONS);
 }

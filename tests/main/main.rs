@@ -22,7 +22,6 @@ mod leftover_lock;
 mod needs;
 mod note_control;
 mod proven_words;
-mod proven_words_limits;
 mod providers;
 mod queue;
 mod queue_codes;
