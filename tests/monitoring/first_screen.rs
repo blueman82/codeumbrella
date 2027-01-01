@@ -122,6 +122,37 @@ for many in (3, 8):
     assert ids == done[:6] + [stop], (many, ids)
 ";
 
+/// A line of `events.jsonl` with very deep nesting does not count. Each other
+/// line counts, also after it, and all tasks show.
+const DEEP: &str = r"
+H, many = 3600, 100_000
+deep = '[' * many + ']' * many
+first = json.dumps(event('stopped', 25 * H))
+last = json.dumps(event('stopped', H))
+cases = (
+    (H, [deep], H),
+    (29 * H, [deep, last], H),
+    (29 * H, [last, deep], H),
+    (29 * H, [first, deep, last], H),
+    (29 * H, [first, deep], None),
+)
+keys = []
+for since, rows, _ in cases:
+    keys.append(task('Stopped', 30 * H, since))
+    where = folder + keys[-1][len('shop/'):]
+    os.makedirs(where)
+    with open(where + '/events.jsonl', 'w') as f:
+        f.write('\n'.join(rows) + '\n')
+other = task('Stopped', 2 * H)
+found = {r['id']: r.get('stopped') for r in screen()[0]['runs']}
+for n, (key, case) in enumerate(zip(keys, cases)):
+    age = case[2]
+    want = None if age is None else (NOW - age) * 1000
+    assert (key in found) == (age is not None), (n, found)
+    assert found.get(key) == want, (n, found.get(key), want)
+assert found.get(other) == (NOW - 2 * H) * 1000, found
+";
+
 const MERGED: &str = r"
 merged = [task('Done', 600 * n + 600) for n in range(8)]
 ids = screen()[1]
@@ -305,6 +336,11 @@ fn each_stopped_task_stays_for_24_hours_with_no_maximum() {
 #[test]
 fn the_24_hours_of_a_stopped_task_start_when_it_stopped() {
     server(STOP_TIME);
+}
+
+#[test]
+fn an_event_line_with_very_deep_nesting_does_not_stop_the_page() {
+    server(DEEP);
 }
 
 #[test]
