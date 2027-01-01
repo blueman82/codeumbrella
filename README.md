@@ -284,7 +284,7 @@ A command of yours can look for passwords and keys before the run sends commits 
 The steps `push`, `join_master` and `copy_trial` start the command from the project folder. It gets two words:
 
 - `$1` is the path of the clean copy of the run.
-- `$2` has words for `git log`. They select the commits of the run that the default branch does not have. They also show what only a merge commit changes. This needs git 2.35 or newer.
+- `$2` has words for `git log`. They select the commits of the run that the default branch does not have. They also show what only a merge commit changes. This needs git 2.36 or newer.
 
 The command tells its result with its exit code:
 
