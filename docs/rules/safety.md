@@ -19,7 +19,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A dialog answer or note with copied text or a reminder is no proof for its question. A different question of that dialog continues to count. (D216)
 - A dialog result counts only if the same chat has its call before it. The tool of that call is `AskUserQuestion`. (D216)
 - A message with the mark `textNotTyped`, `hostSaysNotTyped` or `mayNotBeTyped` is no proof. The prompt of a proposed task has such a mark. `tests/main/own_words.rs` tests these points. (D216)
-- This check finds invented and incorrect words. It does not stop an AI that changes a chat file or `pressed.jsonl`. It also does not stop an AI that sets `CLAUDE_CONFIG_DIR` or `HOME` to its own folder. Such an AI works as the same user of the computer. The person knows this limit and selected no lock. (D212)
+- A chat message that proved an answer is no proof for a different question of the same run. A question has its own time. Words from before that time count, if no earlier answer used their message. The run keeps the used messages in `proved.jsonl`, with no words. `tests/main/own_words.rs` tests this. (D219)
+- This check finds invented and incorrect words. It does not stop an AI that changes a chat file or `pressed.jsonl`. An AI in a chat with no sandbox can also change or remove `proved.jsonl`. It also does not stop an AI that sets `CLAUDE_CONFIG_DIR` or `HOME` to its own folder. Such an AI works as the same user of the computer. The person knows this limit and selected no lock. (D212)
 - Hollis adds that start only to the text of a card that needs the press. It removes each start that its AI wrote, and each hidden mark. (D207)
 - A task permits a weaker hold or automatic yes only with the exact words of the person, with their date. The words name the weaker thing. The task must also tell the work to make the change. (D207)
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
@@ -43,6 +44,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - A stopped run that can continue prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. A run that a cleanup stopped for good gets two different lines. (D209)
+- A run with a refused work copy gets no `resume` line, also in the held text. Its error ends with `Start the task again in a new run.`, and `status` tells how. (D217)
 - An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D137)
 
 ## Pushes and the clean copy
@@ -51,6 +53,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - `.codeumbrella/set-version` of `set_version`, `take_master` and `join_master` runs with no sandbox. Workers cannot write in `.codeumbrella`, so only the person writes it. `take_master` starts it after its config check (D178). `look_for_outdated_test` also starts it, and does its own config check there. (D213) `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
+- Git ignores `.git/shallow` of the work copy in that script, so a worker cannot hide a merge with it. The script reads the file only to find a shallow clone of the project. Such a clone stops the script, with the next step. (D217)
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
@@ -123,7 +126,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
-- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. Its files come from a commit with the approval of the person. This is also correct for each `.md` page that a rules file names. (D175, D210, D214)
+- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. It has each file of a commit with the approval of the person, with its links. This is also correct for each page that a rules file names. (D175, D210, D214, D218)
+- With no file `approved-rules.full`, an earlier version wrote the folder. Then a page that is not there can be a page of the work copy. Its name does not end in `.md`. (D218)
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - No role can read the folders of the usual browsers on a Mac. (D143)
@@ -279,7 +283,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
-- After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
+- After the merge, `clean_up` removes `work`, `clean` and `approved-rules` of the run. `clean_goal` does the same for a goal run. (D58, D218)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209) With a goal id, it names each task fault that it ends. (D215)
 
 ## The local checks

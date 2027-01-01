@@ -517,6 +517,10 @@ fn the_sheet_runs_check_limit_with_the_checker_and_the_exit_codes() {
 fn look(dir: &Path) -> Option<i32> {
     fs::create_dir_all(dir.join(".codeumbrella")).unwrap();
     fs::write(dir.join(SCRIPT), "exit 0\n").unwrap();
+    // The step looks for links in the folder `.git` of the work copy.
+    let mut init = Command::new("git");
+    init.args(["init", "--quiet"]).arg(dir.join("work"));
+    assert!(init.status().unwrap().success(), "no git work copy");
     let graph = common::default_sheet();
     let step = graph.step("set_version").unwrap();
     let words = step.run.last().unwrap();

@@ -3836,3 +3836,127 @@ This change ends these sentences:
 - The comment of `write_pr` in `graph.example.yaml`: "It is an open item of the checklist only if the log also does not show it."
 
 Rule: `roles/writer.md`, rule 7. `roles/checker.md`, rule 16. `docs/rules/versions.md`, the line with the mark D217. `skills/codeumbrella/SKILL.md`. The comment of `write_pr` in `graph.example.yaml`.
+
+## D217. The other git steps of a task look for links too
+
+Date: 1 January 2027.
+
+The cause: the steps `mark`, `copy_tests` and `set_version` wrote with git in the work copy after a worker, with no sandbox. A link in `.git` could change a different project. The checkers also named the `commondir` error, the file `.git/shallow` and the next step of `status`.
+
+The selected solutions:
+
+- The five steps share one shell text. Its position is `mark`, and the other steps use it by its name. One correction then changes all steps.
+- After an error of the first git read, the step does the look. So the look names `commondir` and gives the next step.
+- In `scripts/set-version`, git ignores `.git/shallow`, as it ignores a grafts file. The script reads the file only to find a shallow clone.
+- `status` and the held text offer no `resume` after a refused work copy. They know this error by its last sentence, directly before the line of the command.
+
+The rejected solutions:
+
+- Each step gets its own copy of the look, or a new step comes before each of the three steps.
+- The look comes before each git read. That moves it away from the first write.
+- The error offers `resume`. The step then stops at the same link again.
+
+The known limits:
+
+- A project that is a shallow clone gives a shallow work copy, and the version script stops. The person runs `git fetch --unshallow` in the project, then starts a new run.
+- A task run of a goal does no look in `set_version`, because it writes nothing there.
+- `resume` itself does not refuse such a run.
+- A worker can write a summary that looks like this error. `status` then offers a new start, which removes no work.
+
+This change ends this sentence of D213: "The other steps that write there do not do this look."
+
+Rule: `docs/rules/merge.md` and `docs/rules/safety.md`, the lines with the mark D217.
+
+## D218. No worker can go around an approved rule page
+
+Set by: the chat, 1 January 2027, with the authority of the person
+
+The causes come from notes of checkers:
+
+- A builder can change a symbolic folder link in the work copy. The role pages followed that link, so a checker read a different page.
+- The work copy gave each named page with a name that does not end in `.md`. So a task changed it before the person saw it.
+- A missing trial branch printed the line for the default branch.
+
+The solutions:
+
+1. `approved-rules` gets each folder link of the approved commit. So a worker reads each page at its named path. A list of the links, or copies at each link path, make more work for each worker.
+2. `approved-rules` gets each file of the approved commit. D214 refused a look for page names in the rules files.
+3. The count of git starts does not increase with the count of plain files. Git writes all of them with one start.
+4. The file `approved-rules.full` tells that the folder is full. A run of an earlier version does not have it.
+5. The file `approved-rules.full` is not in the folder, because a project can have a file with each name there.
+6. The step looks for the trial branch before it sets the target. Only a missing trial branch gives the new line.
+7. A file has the bytes of the commit. A line end setting, a filter or an `export-ignore` line makes no difference.
+8. A name that ends in `.md` and is a link to a folder gives no link.
+9. A submodule gives no file, because the commit has only an id of a commit of a different project.
+10. Two names can have one path on a usual Mac disk. Then one file is there, and a line names the other name.
+
+The step also looks at each folder link on the disk. A link that goes out of `approved-rules` goes away. Such a disk can send a link to a different path than the commit says.
+
+The cost is disk space: one copy of the project files for each run, and two during `take_master`. A full disk gives an error, and the next start repairs it. `clean_up` and `clean_goal` remove the folder after the merge.
+
+The known limits:
+
+- A stopped run keeps its folder. `codeumbrella clean` does not remove it.
+- In a run of an earlier version, a named `.md` page that is not in the folder is no rule. A page with a different name end comes from the work copy there. A worker can change it, and a different worker then reads it.
+- A task run ends these limits at `take_master`. A run of a goal has no such step, so they stay until its end.
+- The version before D214 wrote only the `AGENTS.md` and `CLAUDE.md` files. A run of that version has no named `.md` page.
+
+These sentences of D214 no longer apply:
+
+- "Selected: `approved-rules` gets each file of the approved commit with a name that ends in `.md`."
+- "A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before."
+- "The page is then in `approved-rules` at the path where the link goes."
+- "The planner names it in its list of decisions."
+- "Each file needs some more git commands, about 37 ms."
+- "That is about 20 seconds for 500 files."
+- "The folder stays after the run, and nobody measured its disk space."
+- "A faster method is not necessary at this time."
+- "A usual Mac disk keeps one of the two files."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D218.
+
+## D219. A message of the person proves one question of a run
+
+Date: 1 January 2027.
+
+The cause: a chat message from an earlier question of the same run counted as a proof again. So an AI could use a permission of the person a second time. Hollis also showed only the restart hint of a refused press, with no cause.
+
+The compared solutions for a message, with the honest answers that each one refuses:
+
+- Only words from after the start of the question count. It refuses each honest word that the person gave before the question opened. It is not selected.
+- Only words from after the last answer count. It refuses words that the person gave before they answered the question before. An example is a permission for the PR that the person typed before the tests answer. It is not selected.
+- The run keeps a record of the messages that proved an answer. This one is selected. The refused answers are below.
+- The run keeps a record of the sentences. It refuses an honest sentence that the person types again for the next question. It also lets a second sentence of a used message count. It is not selected.
+
+The honest answers that the selected solution refuses:
+
+- One message or dialog has words for two questions. After one of them proved an answer, the other words are no proof.
+- The person typed the same words two times before the first answer. That answer uses the two messages.
+- A short answer such as `Yes.` uses each message with that sentence. A permission in such a message is then no proof.
+- Two messages with the same time in the chat, to the last digit, count as one message.
+- The same step can open its question again after a change of the papers or a join of code. A used message does not count for it.
+
+In each of these conditions, the person gives the words again.
+
+The known limits:
+
+- A message counts one time in each run. A different run of the same project can use it again.
+- An AI can use words that no answer used for a different question than the person had in mind.
+- A chat that is not readable at the first answer can hold the same words. That message gets no record.
+- A copy of a used message with a different time counts as a new message.
+- An answer from before the update has no record. So its message can count one more time.
+- A `resume` opens the question again with a new time. A message that proved an answer before it is then used.
+- An AI with no sandbox can change or remove `proved.jsonl`, a chat file or `pressed.jsonl`.
+
+The designs for the error in Hollis:
+
+- Hollis reads the full error, and shows each cause without its next step, and then the last paragraph. It is selected.
+- The hint goes into the first line of the error. Hollis shows 240 characters, so long words remove the hint. It is not selected.
+- Hollis shows the full error. Its next step is for an AI in a chat, and the person cannot use it. It is not selected.
+
+This change ends these sentences:
+
+- D212: "An earlier message of the same run also counts at a subsequent question."
+- D216: "A chat message from an earlier question of the same run counts, as D212 tells."
+
+Rule: `docs/rules/safety.md`, the line with the mark D219.
