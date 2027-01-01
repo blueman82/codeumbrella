@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- A command of yours, `.codeumbrella/find-keys`, can look for passwords and keys before each push. `README.md` has an example with `gitleaks`.
+
 ### Changed
 
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.

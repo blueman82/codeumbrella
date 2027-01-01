@@ -276,6 +276,53 @@ Keep the check attached to the run. `codeumbrella stop` pauses each parent comma
 
 The check file removes what it made. For Docker, these are the test images and the containers. After a stop, look at what the service started. For Docker, the daemon of the supervisor can continue to run containers. If a Docker check uses private images, give the supervisor access to the registry before the run.
 
+### Look for passwords and keys before a push
+
+A command of yours can look for passwords and keys before the run sends commits to GitHub. Put it in the file `.codeumbrella/find-keys`. It is an executable plain file with one link. No worker can write it. With no such file, the run pushes as before, and the log of the step `push` tells it.
+
+The steps `push`, `join_master` and `copy_trial` start the command from the project folder. It gets two words:
+
+- `$1` is the path of the clean copy of the run.
+- `$2` has words for `git log`. They select the commits of the run that the default branch does not have. They also show what only a merge commit changes. This needs git 2.35 or newer.
+
+The command tells its result with its exit code:
+
+- `0` with no text on standard output: there is no key.
+- `3`: there is a key. Standard output has one line for each one: `<line> <rule> <file>`. A rule has only small letters, digits and `-`.
+- Each other code or output is a fault of the command.
+
+After a key or a fault, nothing goes to GitHub. The error shows only the file, the line and the rule. It does not show the output of the command. `push` and `copy_trial` stop the run. `join_master` goes to `take_master`.
+
+- For an example value, such as a value of a test, add it to your accepted results. Then run `codeumbrella resume <run-id>`.
+- For an actual key, make it invalid first. Then run `codeumbrella requeue <run-id>`. Add `--not-merged` if the run has a PR, and close that PR first. `requeue` works only for a run of the queue. For a different run, use `codeumbrella run` again.
+- A run starts from a copy of your project folder. If a local commit there has the key, remove that commit before the new run.
+
+This example uses `gitleaks` and `jq`. The option `--redact` hides the value:
+
+```sh
+#!/bin/sh
+# After a git error, or a text of git in stderr, gitleaks can give the exit
+# code 0 with no full scan. So git runs first, and such a text is a fault.
+# $2 has no quotation marks, because it has more than one word.
+# With colour codes in the output of git, gitleaks finds no key.
+said=$(git -C "$1" log -p -U0 --no-color --src-prefix=a/ --dst-prefix=b/ $2 2>&1 > /dev/null) || exit 1
+[ -z "$said" ] || exit 1
+report=$(mktemp "${TMPDIR:-/tmp}/find-keys.XXXXXX") || exit 1
+trap 'rm -f "$report"' EXIT
+gitleaks git --no-banner --redact --ignore-gitleaks-allow \
+  --gitleaks-ignore-path .codeumbrella/find-keys.accepted \
+  --exit-code 3 --report-format json --report-path "$report" \
+  --log-opts="--no-color --src-prefix=a/ --dst-prefix=b/ $2" "$1" > /dev/null 2>&1
+code=$?
+[ "$code" -eq 3 ] || exit "$code"
+jq -r '.[] | "\(.StartLine) \(.RuleID) \(.File)"' "$report" || exit 1
+exit 3
+```
+
+The accepted results of this example are in `.codeumbrella/find-keys.accepted`. Each line is `<file>:<rule>:<line>`, for example `tests/config.rs:generic-api-key:12`. Write the file name as the error shows it. A change above an accepted line moves it. Then write its new line number into the file.
+
+`git log -p` shows no text of a binary file, so this example does not find a key in such a file. The same is correct for a file that `.gitattributes` marks with `-diff`.
+
 ### Run the checks before a merge on this computer
 
 The time of the GitHub checks can be more than an hour. With one line in `.codeumbrella/graph.yaml`, the checks run on your computer, and you do not wait for GitHub:

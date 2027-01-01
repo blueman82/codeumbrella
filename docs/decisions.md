@@ -4201,3 +4201,17 @@ These sentences no longer apply:
 - `skills/codeumbrella/SKILL.md`: "After `clean` of a run with a different cause, `resume` works."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D227.
+
+## D228. A command of the person looks for keys before a push
+
+Date: 2027-01-01. The task is a part of issue #149.
+
+The project of the factory is public, and the key search of GitHub is off there. So the steps `push`, `join_master` and `copy_trial` start `.codeumbrella/find-keys` before they push. Without the file, they push as before. A key or a fault stops the push, and no output of the command shows.
+
+Second solutions that the plan did not take:
+
+- A sheet line with the command. It makes new code in `src/` necessary.
+- A new step before `size_check`. It needs a new record, and a push can go around it.
+- A worker that removes the key from the history. A chat took that demand out of the task. The person decides about each key.
+- A look at only the commits that GitHub does not have. It needs one more fetch.
+- The options `-m` or `--cc` for merge commits. `-m` also shows the changes of the default branch, and `gitleaks` cannot read `--cc`.

@@ -69,6 +69,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - That step reads a capital letter and a small letter as the same letter. (D3)
 - `push` writes the SHA of its commit into `pushed` in the run folder. Workers cannot write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
 - The push sends no tags.
+- No worker can write `.codeumbrella/find-keys` or its accepted results, so only the person changes them. No output of that command shows or goes into a file. Only the file, the line and the rule of a key show. (D228)
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
 - A run does not change the project folder or its branch.
 - A worker can write to `.git` of its copy. So that step and the push use a clean copy in the run folder that no worker can write.
