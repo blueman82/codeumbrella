@@ -308,7 +308,7 @@ fn lock_run(cli: &Cli, dir: &Path, out: &mut Out) -> Result<Lock> {
     let command = CommandLock::take(dir)?.context(busy)?;
     let resume = matches!(cli.command, Cmd::Resume { .. });
     // Before the repair, so a refused `resume` changes nothing.
-    if resume && stop_asked(dir).is_some_and(|text| text == REMOVING) {
+    if resume && removing(dir) {
         return Err(no_folders(dir));
     }
     repair_locked(dir, &command, resume, out)?;
@@ -929,6 +929,15 @@ fn not_cleaned(out: &mut Out, id: &str, cause: &str) -> Result<()> {
     out.line(&format!("Not cleaned: {id}: {cause}"))
 }
 
+/// Gives `true` with no error. An error prints the line `Not cleaned:` and
+/// gives `false`.
+fn or_not_cleaned(done: Result<()>, id: &str, out: &mut Out) -> Result<bool> {
+    match done {
+        Ok(()) => Ok(true),
+        Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}"))).map(|()| false),
+    }
+}
+
 /// Bytes as MB, or from 1 GB on as GB.
 fn size_text(bytes: u64) -> String {
     if bytes < GB {
@@ -950,12 +959,15 @@ fn stop_asked(dir: &Path) -> Option<String> {
     plain.then(|| fs::read_to_string(path).unwrap_or_default())
 }
 
+/// Tells if a cleanup of `stop` started to remove folders and did not end.
+fn removing(dir: &Path) -> bool {
+    stop_asked(dir).is_some_and(|text| text == REMOVING)
+}
+
 /// Writes the file `stop-asked`. An error prints one line and gives `false`.
 fn mark_stop(dir: &Path, id: &str, text: &str, out: &mut Out) -> Result<bool> {
-    match replace_file(&dir.join(STOP_ASKED), text.as_bytes(), None) {
-        Ok(()) => Ok(true),
-        Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}"))).map(|()| false),
-    }
+    let written = replace_file(&dir.join(STOP_ASKED), text.as_bytes(), None);
+    or_not_cleaned(written, id, out)
 }
 
 /// Removes the file `stop-asked`. An error prints one line.
@@ -969,21 +981,24 @@ fn drop_asked(dir: &Path) {
 
 /// Writes the event of a stop of the person. An error prints one line and
 /// gives `false`.
-fn tell_stop(dir: &Path, id: &str, at: &str, out: &mut Out) -> Result<bool> {
-    let path = dir.join(log::EVENTS);
+fn tell_stop(run: &Run, id: &str, out: &mut Out) -> Result<bool> {
+    let path = run.dir.join(log::EVENTS);
+    let at = run.state.at.as_deref().unwrap_or_default();
     let fields = json!({"step": at, "why": "person_stop"});
     let written = log::add_event(&path, "stopped", fields)
         .with_context(|| format!("cannot write the event stopped into {}", path.display()));
-    match written {
-        Ok(()) => Ok(true),
-        Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}"))).map(|()| false),
-    }
+    or_not_cleaned(written, id, out)
 }
 
 /// The cause of the last event `stopped`.
 fn stop_why(lines: &[Value]) -> Option<&str> {
     let last = lines.iter().rfind(|l| l["event"] == "stopped");
     last.and_then(|l| l["why"].as_str())
+}
+
+/// Tells if the run folder has the entry `name`. A link counts.
+fn has_entry(dir: &Path, name: &str) -> bool {
+    fs::symlink_metadata(dir.join(name)).is_ok()
 }
 
 /// Tells if `stop` keeps the folders of the run: `resume` can still need them,
@@ -993,7 +1008,6 @@ fn stop_keeps(dir: &Path) -> bool {
         return true;
     };
     let is_dir = fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir());
-    let has = |name| fs::symlink_metadata(dir.join(name)).is_ok();
     let open =
         |goal: &String| !Run::open(runs.join(goal)).is_ok_and(|g| g.state.status == Status::Done);
     // The same look for a PR as in `requeue`.
@@ -1004,8 +1018,8 @@ fn stop_keeps(dir: &Path) -> bool {
     !is_dir
         || run.state.is_goal
         || run.state.goal.as_ref().is_some_and(open)
-        || has("merged")
-        || has("pushed") && pull()
+        || has_entry(dir, "merged")
+        || has_entry(dir, "pushed") && pull()
 }
 
 /// Removes the folders of the run that the person stopped, after the message.
@@ -1022,15 +1036,17 @@ fn clean_stopped(
     }
     let id = run_id(dir);
     // A command that a worker left can use the folders.
-    let _again = match folder.is_none().then(|| command.folder()) {
-        None => None,
-        Some(Ok(Some(lock))) => Some(lock),
-        Some(Err(fs::TryLockError::Error(e))) => return not_cleaned(out, &id, &e.to_string()),
-        Some(_) => {
-            let cause = "a different command holds the lock of the run folder";
-            return not_cleaned(out, &id, cause);
-        }
-    };
+    let mut _again = None;
+    if folder.is_none() {
+        _again = match command.folder() {
+            Ok(Some(lock)) => Some(lock),
+            Err(fs::TryLockError::Error(e)) => return not_cleaned(out, &id, &e.to_string()),
+            _ => {
+                let cause = "a different command holds the lock of the run folder";
+                return not_cleaned(out, &id, cause);
+            }
+        };
+    }
     let copies = copies(dir, &id, &temp_folders());
     if copies.is_empty() {
         drop_asked(dir);
@@ -1083,8 +1099,7 @@ fn complete_stop(
     let there = events(dir).is_ok_and(|lines| {
         stop_why(&lines) == Some("person_stop") && !since_stop(&lines, "resumed")
     });
-    let at = run.state.at.unwrap_or_default();
-    let told = there || tell_stop(dir, &id, &at, out)?;
+    let told = there || tell_stop(&run, &id, out)?;
     if resume {
         // With this file, a next command removes the folders of the run.
         return remove(&dir.join(STOP_ASKED));
@@ -1097,11 +1112,10 @@ fn complete_stop(
 
 /// Tells if a cleanup removed the folders that the run needs to continue.
 fn cannot_continue(run: &Run) -> bool {
-    let has = |name| fs::symlink_metadata(run.dir.join(name)).is_ok();
-    if has("merged") {
+    if has_entry(&run.dir, "merged") {
         return false;
     }
-    if stop_asked(&run.dir).is_some_and(|text| text == REMOVING) {
+    if removing(&run.dir) {
         return true;
     }
     let Ok(lines) = events(&run.dir) else {
@@ -1109,9 +1123,9 @@ fn cannot_continue(run: &Run) -> bool {
     };
     let closed = since_stop(&lines, "closed");
     if run.state.is_goal {
-        !has("clean") && closed
+        !has_entry(&run.dir, "clean") && closed
     } else {
-        !has("work") && (closed || stop_why(&lines) == Some("person_stop"))
+        !has_entry(&run.dir, "work") && (closed || stop_why(&lines) == Some("person_stop"))
     }
 }
 
@@ -1138,10 +1152,9 @@ fn no_folders(dir: &Path) -> anyhow::Error {
 /// Gives an error if the person stopped the run and its work is gone.
 fn check_folders(dir: &Path) -> Result<()> {
     let run = Run::open(dir.to_path_buf())?;
-    let has = |name| fs::symlink_metadata(dir.join(name)).is_ok();
     let cleaned = !run.state.is_goal
-        && !has("merged")
-        && !has("work")
+        && !has_entry(dir, "merged")
+        && !has_entry(dir, "work")
         && stop_why(&events(dir)?) == Some("person_stop");
     if cleaned {
         return Err(no_folders(dir));
@@ -1682,11 +1695,10 @@ fn stop_run(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
             "the run {id} has no fault now, so stop changed nothing"
         );
         let run = Run::open(dir.to_path_buf())?;
-        let at = run.state.at.clone().unwrap_or_default();
         let marked = mark_stop(dir, id, "", out)?;
         // A worker can continue after the fault of its run.
         let ended = end_workers(dir, true);
-        let told = tell_stop(dir, id, &at, out)?;
+        let told = tell_stop(&run, id, out)?;
         match ended {
             Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}")))?,
             Ok(_) if marked && told => clean_stopped(dir, &command, folder.as_ref(), out)?,
@@ -1716,8 +1728,7 @@ fn stop_run(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     };
     // With no stop, no next command must complete one.
     let run = halt().inspect_err(|_| drop_asked(dir))?;
-    let at = run.state.at.clone().unwrap_or_default();
-    let told = tell_stop(dir, id, &at, out)?;
+    let told = tell_stop(&run, id, out)?;
     if held.is_none() {
         remove_alive(dir);
         Lock::set_aside(dir)?;
