@@ -157,13 +157,14 @@ A new package gets into this list only when all of these are correct:
 
 ## Output for a chat
 
-An AI in a chat runs the command most of the time. Keep the output of the command short, so the chat keeps its context. The command prints one short line for each step and a note of 300 characters maximum. The full text goes into the log and the `trace` files.
+An AI in a chat runs the command most of the time. Keep the output of the command short, so the chat keeps its context. The command prints one short line for each step and a note of 300 characters maximum. A question can also have task lines. The full text goes into the log and the `trace` files.
 
 The status text has one fact on each line. Each value starts at character 11. The lines are `Run:`, `Status:` and `Note:`. A run with status Running also gets `Step:` and `Since:`. Then come `Workers:`, `Time:`, `Cost:` and `No cost:`.
 
 `More:` with the path of the log is the last line. A line with no value is not there.
 
-- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum. Each terminal code of that line goes away in full. Each other control character shows as a space.
+- In a question, each line of the result with the start `About the task:` comes right after `Note:`. Each has 300 characters at the maximum.
+- `Cause:` comes after `Note:` and these task lines. It is the line of the inspector from the last stop, with 300 characters at the maximum. Each terminal code of that line goes away in full. Each other control character shows as a space.
 - `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file. `status` of a goal puts `Plan:`, the path of its page, before it.
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run.

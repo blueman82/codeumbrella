@@ -195,7 +195,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. (D26)
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
-- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. The notebook and `inspector.jsonl` keep the worker's text. (D94)
+- `status` removes each terminal code from the lines `Note:`, `About the task:` and `Cause:`. It prints one space for each other control character. The notebook and `inspector.jsonl` keep the worker's text. (D94)
 
 ## Planning and the attacker
 
