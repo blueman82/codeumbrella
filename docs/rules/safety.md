@@ -236,7 +236,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A demand for a weaker hold or automatic yes with no permission of the person gets such a line too. The line gives no permission. (D207)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 6 attacks at the maximum for each plan, with the new look. Then `ste_check_plan` checks the words, and the tests question comes. (D235) A task run of a goal can have 3 more. So can a run with `look_at_tests: false`. (D230) A goal gives no yes by itself after a third correction or a correction of the new look. (D197, D235)
+- There are 6 attacks at the maximum for each plan, with the new look. Then `ste_check_plan` checks the words, and the tests question comes. (D235) A task run of a goal can start the last attacks 3 more times. So can a run with `look_at_tests: false`. (D230) A goal gives no yes by itself after a third correction or a correction of the new look. (D197, D235)
 - The `verifier` has the settings of the attacker. It writes only in a scratch folder, and it changes no paper and no project file. It gives no approval. (D235)
 - The `verifier` calls a problem not correct only with a proof. An open problem goes to the planner. (D235)
 - `fresh_attack` reads only the lines of `look_at_tests`, `approval` and `repair` in the log of its run. Rule 17 of `roles/attacker.md` tells this. (D235)
