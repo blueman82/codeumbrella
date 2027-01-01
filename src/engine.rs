@@ -2608,18 +2608,9 @@ impl Run {
         log: &[Value],
     ) -> Result<Vec<String>, String> {
         self.judge_tests(graph)?;
-        let attacks: Vec<Value> = if team_sheet(graph) {
-            team(graph, log)
-                .into_iter()
-                .map(|at| log[at].clone())
-                .collect()
-        } else {
-            let last = self.last_attack(graph);
-            last.into_iter().map(|(line, _)| line).collect()
-        };
         let mut parts = Vec::new();
-        for line in &attacks {
-            let name = line["step"].as_str().unwrap_or_default();
+        for at in attacks(graph, log) {
+            let name = log[at]["step"].as_str().unwrap_or_default();
             match graph.steps.get(name) {
                 Some(s) if s.kind == Kind::Fan => parts.extend(s.fan.iter().cloned()),
                 _ => parts.push(name.to_owned()),
@@ -2790,27 +2781,18 @@ impl Run {
     /// team gets new tries.
     fn attack_again(&mut self, graph: &Graph) -> Result<String> {
         let lines = json_lines(&self.dir.join("log.jsonl"));
-        let team = if team_sheet(graph) {
-            team(graph, &lines)
-        } else {
-            let last = lines.iter().rposition(|l| attack_line(graph, l));
-            last.into_iter().collect()
-        };
-        let names: Vec<&str> = team
-            .iter()
-            .filter_map(|at| lines[*at]["step"].as_str())
+        let names: Vec<&str> = attacks(graph, &lines)
+            .into_iter()
+            .filter_map(|at| lines[at]["step"].as_str())
             .collect();
         let first = names.first().context("there is no attack")?;
         for name in &names {
             let step = graph.step(name)?;
             let mut fixes: Vec<&String> = step.on_bad.iter().collect();
-            if team_sheet(graph) {
-                let behind = step.on_bad.iter().chain(&step.next);
-                let checks: Vec<&String> = behind.filter(|n| is_check(graph, n)).collect();
-                for check in checks {
-                    fixes.push(check);
-                    fixes.extend(&graph.step(check)?.on_bad);
-                }
+            let behind = step.on_bad.iter().chain(&step.next);
+            for check in behind.filter(|n| is_check(graph, n)) {
+                fixes.push(check);
+                fixes.extend(&graph.step(check)?.on_bad);
             }
             for fix in fixes {
                 self.state.tries.insert(fix.clone(), 0);
@@ -3537,6 +3519,16 @@ fn team(graph: &Graph, lines: &[Value]) -> Vec<usize> {
         }
     }
     found
+}
+
+/// The positions in `lines` of the attacks that count: the team of a team
+/// sheet, or else the last attack.
+fn attacks(graph: &Graph, lines: &[Value]) -> Vec<usize> {
+    if team_sheet(graph) {
+        return team(graph, lines);
+    }
+    let last = lines.iter().rposition(|l| attack_line(graph, l));
+    last.into_iter().collect()
 }
 
 /// Gives the cause if the result `line` of `step` is bad or not complete.
