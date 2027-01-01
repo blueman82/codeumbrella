@@ -8,6 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The chat puts `The person gave this no.` before your no about a weaker rule, check or test. It does the same for a weaker wall, hold or automatic yes. The guide `README.md` also tells that you can say what must change at the tests question. Run `./install.sh` again.
 - The chat adds a random test of a stopped run only with its proof. Run `./install.sh`, and then `codeumbrella init --update` in each project.
 
 ## [0.42.0] - 2027-01-01

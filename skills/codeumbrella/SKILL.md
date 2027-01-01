@@ -273,7 +273,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
   - After you sent a selected answer, tell the person in one line which answer you sent, and why. This line replaces the line before a send that tells what an answer does. If the command gives an error, tell the error and do not say that you sent the answer.
 - Send the full text of the person, with a yes and with a no.
 - Start a yes text from the person with `The person gave this yes.` Do this only for a yes that has a text. A yes with no words gets no such start.
-- Start a no text from the person with `The person gave this no.` only for a no with a permission or a release date. Send each other no that the person said with no start.
+- Start a no text from the person with `The person gave this no.` only for a no about one of these things. They are a permission, a release date, or a weaker rule, check, test, wall, hold or automatic yes. Send each other no that the person said with no start.
 - Do not add one of these two starts to your own words.
 - `codeumbrella answer` looks for the words after such a start in the record of the person. With no proof, it refuses the answer, and the run does not change.
   - A message that proved an earlier answer is no proof for a different question or run. So get the words from the person again. This also applies when the same step asks again, after a change of the papers or a join of code.
