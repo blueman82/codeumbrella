@@ -9,7 +9,7 @@ use crate::common;
 use anyhow::{Result, bail};
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -64,9 +64,10 @@ pub const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their own commands here.
-const REAL: [&str; 17] = [
+const REAL: [&str; 18] = [
     "copy_tests",
     "take_master",
+    "look_for_outdated_test",
     "size_check",
     "no_locked_files",
     "push",
@@ -638,6 +639,8 @@ struct Sim {
     /// The commits that master gets while `check_joined` works.
     masters: Mutex<Vec<String>>,
     joined: Mutex<Vec<Joined>>,
+    /// The summary of a bad result of the next `fix_merge`.
+    bad_fix: Mutex<Option<String>>,
 }
 
 impl Sim {
@@ -673,6 +676,11 @@ impl Worker for Sim {
         self.calls.lock().unwrap().push(job.step.to_owned());
         if job.step == "check_joined" {
             return self.check_joined(job);
+        }
+        if job.step == "fix_merge"
+            && let Some(summary) = self.bad_fix.lock().unwrap().take()
+        {
+            return Ok(Outcome { ok: false, summary });
         }
         for paper in job.writes {
             let path = job.dir.join("papers").join(paper);
@@ -785,6 +793,37 @@ impl Flow {
         };
         flow.graph = flow.sheet();
         flow
+    }
+
+    /// The command of a step of the default sheet in the project folder,
+    /// with no simulated tools.
+    pub fn command(&self, name: &str) -> Command {
+        let sheet = common::default_sheet();
+        let step = sheet.step(name).unwrap();
+        let [words] = &step.run[..] else {
+            panic!("not one command: {:?}", step.run);
+        };
+        let own = |word: &String| word.replace("{run}", "run-1");
+        let words: Vec<String> = words.iter().map(own).collect();
+        let mut command = Command::new(&words[0]);
+        command.args(&words[1..]);
+        command.current_dir(&self.project);
+        command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+        command.env("GIT_CONFIG_SYSTEM", "/dev/null");
+        command
+    }
+
+    /// Gives the run a good correction of two texts, and a proof for it.
+    pub fn add_a_correction(&self) {
+        self.set_version("# two-texts\nexit 0\n");
+        let head = git(&self.run.dir.join("work"), &["rev-parse", "HEAD"]);
+        let record = self.run.dir.join("two-texts");
+        fs::write(record, format!("{head}\n")).unwrap();
+        let path = self.run.dir.join("log.jsonl");
+        let proof = "Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2";
+        let line = json!({"step": "fix_merge", "ok": false, "summary": proof});
+        let log = fs::read_to_string(&path).unwrap();
+        fs::write(path, format!("{log}{line}\n")).unwrap();
     }
 
     /// Writes the version script of the project.
@@ -1032,6 +1071,11 @@ impl Flow {
         }
         self.sim.masters.lock().unwrap().clone_from(&made);
         made
+    }
+
+    /// The next `fix_merge` gives a bad result with this summary.
+    pub fn fail_fix_merge(&self, summary: &str) {
+        *self.sim.bad_fix.lock().unwrap() = Some(summary.to_owned());
     }
 
     /// The next call of `check_joined` gives this answer.

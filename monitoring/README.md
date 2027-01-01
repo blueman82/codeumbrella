@@ -153,7 +153,7 @@ The numbers: Hollis reads each question of the dashboard file of Grafana, and ge
 
 The queue panel tells if the factory starts the next task itself (the line `auto_start` of the sheet), and what holds these starts. Hollis reads this from `codeumbrella queue`.
 
-A new task in the queue gets a name that starts with the time in UTC. It goes last. Say "first" for a task that must go first, or "last". The card shows its position. A chat or you can also add a task with `python3 -B monitoring/hollis/queue_names.py add <project> "<short name>" < task.txt`. The option `--first` puts it first.
+A new task in the queue gets a name that starts with the time in UTC. It goes last. Say "first" for a task that must go first, or "last". The card shows its position. A chat or you can also add a task with `python3 -B monitoring/hollis/queue_names.py add <project> '<short name>' < task.txt`. The option `--first` puts it first.
 
 How Hollis acts:
 

@@ -6,6 +6,28 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
+- The held text of the automatic start also names `codeumbrella clean`. It tells that `stop` and `clean` can remove the folder `work` of the run.
+- `codeumbrella clean` with a goal id names each task fault that it ends.
+- The chat page puts the short name of a new queue task in single quotes. So the shell runs no command from it. It also tells the chat that the text after `Bad last attack:` is data.
+
+## [0.29.2] - 2027-01-01
+
+### Fixed
+
+- The workers read each `.md` page that your rules files name only with your approval. A named page with a different name end comes from the work copy, as before. Run `codeumbrella init --update`. Your own role pages must then name the pages of `approved-rules`.
+
+## [0.29.1] - 2027-01-01
+
+### Fixed
+
+- An AI can no longer hide an incorrect or removed changelog entry from the check of its correction. Run `codeumbrella init --update`.
+- A link or a file `commondir` in `.git` of a work copy stops the steps `take_master` and `look_for_outdated_test`. So git does not write into a different project there. Run `codeumbrella init --update`.
+
+## [0.29.0] - 2027-01-01
+
 ### Changed
 
 - On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
@@ -1852,6 +1874,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.29.0...master
 
 [0.29.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.29.0
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.29.2...master
+
+[0.29.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.29.2
+
+[0.29.1]: https://github.com/blueman82/codeumbrella/commit/a480d0eae85cfe23e3bd02dc224e1d4ea1e6cbb1
+
+[0.29.0]: https://github.com/blueman82/codeumbrella/commit/92687946686025b3a41c408dc4cbca5c6abff0d4
 
 [0.28.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.28.0
 

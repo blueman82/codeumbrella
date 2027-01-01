@@ -100,8 +100,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
-- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. (D175, D210)
-  - A `CLAUDE.md` with only `@AGENTS.md` is not there. With no rules file, the folder is empty. (D175)
+- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. The folder has each `.md` file of that commit, and with no `.md` file it is empty. (D175, D210, D214)
+  - A `CLAUDE.md` with only `@AGENTS.md` is not there. (D175, D214)
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -220,8 +220,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
   - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
   - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
-  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question.
-  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `.
+  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question. After `fix_merge`, a record `two-texts` also makes a good correction necessary. (D213)
+  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `. A bad correction of two texts also goes to `fix_merge`, also with a good proof. (D213)
   - With that text, the output starts with the line `No accepted proof. The summary of the builder:`. So no step counts it as an accepted proof. (D119)
   - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
@@ -246,10 +246,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `check_follow_ups` goes to `find_pr`.
 - The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
   - It first copies all tasks into the folder `follow-ups.part` of the run folder. One move gives that folder the name `follow-ups`. (D127)
-  - Then one move puts each task into the queue. So the queue has no part of a task.
-  - After a sudden stop, a second start adds only the tasks that are in `follow-ups`. A task that is not there is in the queue, or a run took it.
+  - Then `ln` puts each task into the queue, only if no file has the new name. That is one exclusive step. So the queue has no part of a task. (D215)
+  - A task then has a second link, its file in `follow-ups`. At the end of the step, each task file has one link. (D215)
+  - A file with two links is in the queue, or a run took it. A second start only moves it out of `follow-ups`. (D215)
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
-  - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. `mv -n` leaves a file that it finds, but on macOS this is not one exclusive step. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D195)
+  - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D195, D215)
 - `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127)
 - A project in the temp folder of the computer does not go into the list of projects.
 

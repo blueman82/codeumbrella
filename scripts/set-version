@@ -70,6 +70,9 @@ case ${2-} in
     ;;
 esac
 cd "$work"
+# The full name of the ref of master. Git reads a tag or a branch with the name
+# `origin/master` first, and a worker can make one.
+master=refs/remotes/origin/master
 g() {
   git --no-replace-objects -c core.fsmonitor=false -c core.hooksPath=/dev/null \
     -c commit.gpgSign=false -c advice.graftFileDeprecated=false "$@"
@@ -95,10 +98,10 @@ cannot_read() {
 # The version in the `Cargo.toml` of a commit. A pipe from git would hide an
 # error of git.
 version_of() {
-  toml=$(g cat-file blob "$1:Cargo.toml") || cannot_read "Cargo.toml of $1"
+  toml=$(g cat-file blob "$1:Cargo.toml") || cannot_read "Cargo.toml of ${1#refs/remotes/}"
   printf '%s\n' "$toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1
 }
-old=$(version_of origin/master)
+old=$(version_of "$master")
 if ! printf '%s\n' "$old" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
   echo "set-version: origin/master has no version of three numbers" >&2
   exit 1
@@ -270,12 +273,12 @@ mkdir "$tmp/out" "$tmp/history"
 # Writes the file `$1` of `origin/master` to `$tmp/base`. With no such file,
 # `$tmp/base` is empty.
 master_file() {
-  entry=$(g --literal-pathspecs ls-tree origin/master -- "$1") ||
+  entry=$(g --literal-pathspecs ls-tree "$master" -- "$1") ||
     cannot_read "$1 of origin/master"
   : > "$tmp/base"
   case $entry in
     *" blob "*)
-      g cat-file blob "origin/master:$1" > "$tmp/base" ||
+      g cat-file blob "$master:$1" > "$tmp/base" ||
         cannot_read "$1 of origin/master"
       ;;
   esac
@@ -293,7 +296,7 @@ stage_of() {
 }
 # Each commit on master that set a version, the oldest first. The last one is
 # the base commit, which set the version of today.
-commits=$(g log --no-show-signature --first-parent --reverse --format='%H %cs' origin/master -- Cargo.toml) ||
+commits=$(g log --no-show-signature --first-parent --reverse --format='%H %cs' "$master" -- Cargo.toml) ||
   cannot_read "the commits of origin/master"
 tags=$(g for-each-ref --format='%(refname)' refs/tags) || cannot_read "the tags"
 master_file CHANGELOG.md
@@ -347,7 +350,7 @@ if [ "$mode" = check ]; then
   wanted=$upto
   upto=$(g rev-parse --verify --quiet "$wanted^{commit}") || cannot_read "the commit $wanted"
 fi
-merges=$(g log --no-show-signature --first-parent --merges --format='%H %P' "origin/master..$upto") ||
+merges=$(g log --no-show-signature --first-parent --merges --format='%H %P' "$master..$upto") ||
   cannot_read "the merge commits of the run"
 number=0
 while read -r commit one two _; do
@@ -472,7 +475,7 @@ if [ -s "$tmp/map" ]; then
   # The marks in the other files that differ from master. A worker can write
   # the index, so each name gets a check.
   g --literal-pathspecs diff --name-only -z --no-renames --no-ext-diff \
-    --no-textconv --ignore-submodules=all origin/master -- > "$tmp/names" ||
+    --no-textconv --ignore-submodules=all "$master" -- > "$tmp/names" ||
     cannot_read "the changed files"
   if [ $(($(tr -d '\000' < "$tmp/names" | tr -cd '[:cntrl:]' | wc -c))) -ne 0 ]; then
     echo "set-version: a file name has a control character" >&2

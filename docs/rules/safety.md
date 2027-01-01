@@ -45,7 +45,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148) In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
-- `.codeumbrella/set-version` of `set_version`, `take_master` and `join_master` runs with no sandbox. Workers cannot write in `.codeumbrella`, so only the person writes it. `take_master` starts it after its config check (D178). `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
+- `.codeumbrella/set-version` of `set_version`, `take_master` and `join_master` runs with no sandbox. Workers cannot write in `.codeumbrella`, so only the person writes it. `take_master` starts it after its config check (D178). `look_for_outdated_test` also starts it, and does its own config check there. (D213) `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
@@ -119,7 +119,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
-- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. Its files come from a commit with the approval of the person. (D175, D210)
+- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. Its files come from a commit with the approval of the person. This is also correct for each `.md` page that a rules file names. (D175, D210, D214)
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - No role can read the folders of the usual browsers on a Mac. (D143)
@@ -276,7 +276,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
 - After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
-- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209)
+- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209) With a goal id, it names each task fault that it ends. (D215)
 
 ## The local checks
 

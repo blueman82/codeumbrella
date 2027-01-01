@@ -529,8 +529,8 @@ fn after_git(text: &str) -> Vec<&str> {
     found
 }
 
-/// The shell text has one `git`, in the value of `g`. Each other command
-/// uses `$g`. So a bare `git` in the text makes this test bad.
+/// Each `git` in the shell texts of `take_master` has the three options. So a
+/// bare `git` in a text makes this test bad.
 #[test]
 fn each_git_command_of_take_master_has_the_three_options() {
     let graph = common::default_sheet();

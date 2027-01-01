@@ -3670,3 +3670,101 @@ This change ends or changes these sentences:
 - D207, first known limit: "A chat can write an incorrect start or an incorrect quote. No check finds it."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D212.
+
+## D213. A worker cannot hide a bad correction of the changelog
+
+Date: 31 December 2026.
+
+The cause: the check in `take_master` ran before the fetch and read `origin/master` of the work copy. A worker could move that ref. Git also read a tag or a branch with that name first. A trial gave a good result for each of these bad corrections. With an accepted proof, the run could also go to `plan` with no check.
+
+The selected solutions:
+
+- The check before `plan` is in `look_for_outdated_test`. It is smaller than a new step, and it changes no path of the sheet.
+- That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
+- The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
+- After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
+- One shell function looks for links in the folder `.git` of the work copy. The two steps use it before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
+- `take_master` refuses a symbolic ref at a name of its fetch.
+
+The rejected solutions:
+
+- A new step between `fix_merge` and `look_for_outdated_test`.
+- A fetch from the copy `clean` in that step, with a different `GIT_ALLOW_PROTOCOL`.
+- The script gets the run branch as one more word.
+- The error tells the person to make a new commit. It is only a text and stops no error.
+- `take_master` removes that symbolic ref. Git then removes the log of the ref too, and that log can be a file of a different project.
+
+The known limit: the check trusts the git objects of the work copy, as before.
+
+This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
+
+- "It then checks the correction before it fetches."
+- "A new commit of the person ends the check."
+
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D213.
+
+## D214. The workers read each rule page only as the person approved it
+
+Set by: the chat, 1 January 2027, with the authority of the person
+
+The cause: a rule page is a page that a rules file, or a page that it names, names. An example is `docs/rules/safety.md`. A worker read such a page in the work copy. So a checker of a subsequent task of a goal read a changed page before the person saw it.
+
+The solutions:
+
+- Selected: `approved-rules` gets each file of the approved commit with a name that ends in `.md`. This finds each page that a rules file names by a path, a folder, a link or an import. It reads no text.
+- Rejected: the steps look for page names in the text of the rules files. They do not find a page that the text names only by its folder.
+- Rejected: each worker reads the page with git. The Claude planner and the inspector have no shell. D175 rejected this for the same cause.
+
+A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before. The planner names it in its list of decisions. A folder in the path of a page can be a symbolic link. The page is then in `approved-rules` at the path where the link goes.
+
+The known limits:
+
+- A page that an earlier task of a goal added is no rule until the yes of the person.
+- Each file needs some more git commands, about 37 ms. That is about 20 seconds for 500 files. The folder stays after the run, and nobody measured its disk space. A faster method is not necessary at this time.
+- A commit can have two names that differ only in the size of the letters. A usual Mac disk keeps one of the two files.
+- A run that waits at a question during `codeumbrella init --update` has no pages until `take_master`.
+
+These sentences no longer apply:
+
+- D175: "A page that a rules file names stays a page of the work copy."
+- D210: "A page that a rules file names comes from the work copy, as before."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D214.
+
+## D215. Seven small repairs of the queue, the hold and the pages
+
+Date: 31 December 2026.
+
+The causes come from notes of checkers:
+
+- `mv -n` is not one exclusive step on macOS, so a follow-up task could replace a file of the queue.
+- The shell runs `$(...)` and backticks in the double quotes of the short name of `add`.
+- No test covered a new queue name after a last name of the same millisecond.
+- The held text did not name `clean`.
+- `clean` with a goal id ended the faults of its task runs with no line.
+- The chat page did not say that the text after `Bad last attack:` is data.
+- `ARCHITECTURE.md` did not say that only a goal starts the last attack again.
+
+The queue step uses `ln`, which makes a name only if no file has it. A move with a private number of the system was a different solution. It uses a new tool, because the number is different on each system. An empty file that keeps the name shows a reader an empty task. A lock does not stop the person, `add` or `requeue`.
+
+After `ln`, a task has two names for a short time. The count of its links shows that it went into the queue. A move on top of it removes the second link, because a test forbids `rm` in this step.
+
+The held text gets one more command and one short sentence about `work`. A text only in the sheet or in a page does not show in `queue` and `status`.
+
+`clean` with a goal id prints one line for each task fault. It writes no event into a task run, because the person did not name that run.
+
+The known limits:
+
+- The person removes the queue file between a stop and the second start. The task then comes again.
+- An editor replaces the queue file between a stop and the second start. The task then comes again.
+- Between a stop and the second start, `requeue` refuses a run that took such a task.
+- A disk with no hard links stops the step with an error.
+- A folder gets the new queue name at that moment. Then `ln` puts the task into that folder.
+
+This change ends these sentences of `docs/rules/sheet.md`:
+
+- "Then one move puts each task into the queue."
+- "After a sudden stop, a second start adds only the tasks that are in `follow-ups`."
+- "`mv -n` leaves a file that it finds, but on macOS this is not one exclusive step."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D215.

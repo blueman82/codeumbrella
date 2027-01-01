@@ -1,7 +1,7 @@
 """The names of new tasks in the queue.
 
 A name starts with the time in UTC, so a new task sorts last. The step `queue_follow_ups` of the sheet has the same rule in shell. A chat uses the command:
-python3 -B queue_names.py add <project> "<short name>" [--first] < task"""
+python3 -B queue_names.py add <project> '<short name>' [--first] < task"""
 import argparse, os, re, sys, tempfile
 from datetime import datetime, timedelta, timezone
 
