@@ -349,12 +349,14 @@ steps:
           approved_rules() (
             g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
             r=.codeumbrella/runs/{run}
-            tmp=$PWD/$r/approved-rules.new
-            new=$tmp/approved-rules
+            tmp=$r/approved-rules.new
             old=$r/approved-rules.old
             top=$r/approved-rules
             rm -rf "$tmp" "$old" || exit 1
-            mkdir "$tmp" "$new" || exit 1
+            mkdir "$tmp" "$tmp/approved-rules" || exit 1
+            # Git and `cd -P` need the full path.
+            tmp=$(cd "$tmp" && pwd) || exit 1
+            new=$tmp/approved-rules
             objects=$($g -C "$1" rev-parse --git-path objects) || exit 1
             objects=$(cd "$1" && cd "$objects" && pwd) || exit 1
             format=$($g -C "$1" rev-parse --show-object-format) || exit 1
