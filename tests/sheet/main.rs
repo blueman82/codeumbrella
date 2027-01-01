@@ -65,6 +65,7 @@ mod ste_check;
 mod ste_check_plan;
 mod ste_code_files;
 mod test_before;
+mod two_attackers;
 mod two_texts;
 mod unproved_facts;
 mod user_checker;
