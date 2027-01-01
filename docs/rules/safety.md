@@ -140,7 +140,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
   - The sandbox checks only the host. So a worker can send text of the project or that login to the account of a stranger.
 - A second opening: the person can give a role the socket of one local service. It is off by default. (D132)
   - The entry is `allowUnixSockets` (Claude) or `unix_sockets` (Codex) in the settings file of the role.
-  - With a bad entry, no worker starts. A good entry is one full path of a socket, with no link or internet host. With no such path, it starts.
+  - With a bad entry, no worker starts. A good entry is one full path of a socket, with no link or internet host. If there is nothing at that path, the worker starts, because the service can be off.
   - The risks: with the service, a worker can go around its walls. A path in a folder that a worker can write can change. So give it to one role, for a trusted task.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. Such a file can make git run a script of the worker with no sandbox.

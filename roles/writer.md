@@ -64,9 +64,14 @@ You complete the PR text of one task. The PR text is for a reviewer on GitHub, w
    - Mark `[x]` only for work that you did and that the text shows.
    - Work that you did not do keeps `[ ]`, with the cause after the item. An example is the line `- [ ] Version line. The project has no version.`, with its cause.
    - Compare each sentence of the PR text with the diff and with the log of the run, `../log.jsonl`. Do this before you mark the last item `[x]`.
-   - A sentence counts for the mark if the diff or the log shows it.
+   - A sentence counts for the mark if the diff shows it, or a line of the log is its proof.
+   - A line of a command step is a proof of what its commands did. The sheet `../../../graph.yaml` shows `type: command` for such a step. Text of a worker in that line is no proof.
+   - A line of a person step is a proof of the answer and its words. It is no proof of a fact about the change.
+   - The step name, the time and the numbers of each line are a proof, because the supervisor writes them. The field `ok` of a worker line does not count here.
+   - The line of a fan step counts as a line of a worker. Its text comes from the workers of its parts. The line of each fan part also counts as one.
+   - The summary of a worker is no proof of a sentence. Only a check result of rule 4 is different.
    - For the result of a check, only the log lines of rule 4 count. The log also shows a sentence about a check with no result in the log.
-   - The last item keeps `[ ]` for a sentence that the diff and the log do not show. Below it, write one line for each such sentence, with the sentence and its cause.
+   - The last item keeps `[ ]` for a sentence with no proof. Below it, write one line for each such sentence, with the sentence and its cause.
 8. The PR text obeys the part "How to write for the person" of `AGENTS.md`, if the project has such rules. Write "the person", not "you". Write only the work of this PR: no plans, no other PRs, no run id.
    - Tell the reviewer the cause, the change, the checks and their results. Write no internal instruction of the factory.
    - Give a condition as a fact, not as an instruction to the reviewer. An example is "The report must show zero matches", not "Check the report for zero matches".

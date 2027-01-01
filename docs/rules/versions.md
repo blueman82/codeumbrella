@@ -52,7 +52,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The person decides if one side has no text for the entry, for example after a removal. The person corrects `CHANGELOG.md`, commits it and uses `codeumbrella resume`. (D178)
 - After a merge by hand, the person starts `scripts/set-version` and looks at `CHANGELOG.md` before the push. (D174)
 - `join_master` accepts a new decision number after a proof, so you get no second PR question. (D189)
-- A decision of the run has a heading that master and the merge base do not have. Its number must be the next free number. (D189)
+- A decision of the run has a heading that master and the merge base do not have. It gets a new number only if a decision of master has its number. That new number is the next free number. A decision with a free number keeps it, and `join_master` refuses a change of that number. (D189, D217)
 - A line of the run about the decision of master also gets the new number. The proof accepts this. (D167, D189)
 - A mark below `tests/` keeps the earlier number. The PR text, the paper `lessons` and the follow-up tasks keep it too. (D189)
 - The output of `join_master` ends with the new numbers, for example `New decision numbers: D2 -> D4.` (D189)
@@ -62,7 +62,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 ## The entries
 
 - Each change that a user can see gets an entry below `[Unreleased]`. (D139)
-- `scripts/set-version` moves each earlier entry there below its version and date. The builder does this work only if the script did not. A line that is not in `CHANGELOG.md` of the base commit stays in `[Unreleased]`. (D139, D161, D167)
+- `scripts/set-version` moves each earlier entry there below its version and date. The builder does this work only if the script did not. A line that is not in `CHANGELOG.md` of the base commit stays in `[Unreleased]`. The base commit is the commit on `origin/master` that set the version of today. (D139, D161, D167)
 - An entry uses only the parts of Keep a Changelog. (D160)
 - A step for the person goes into the line of its change. (D160)
 - A line about a change that stops something that worked before starts with `Breaking:`. It tells what the person must do. (D161)

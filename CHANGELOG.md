@@ -10,6 +10,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.
 
+### Fixed
+
+- The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
+- The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
+- The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.
+
 ## [0.30.0] - 2027-01-01
 
 ### Changed
@@ -139,7 +145,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
+- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and the 500 newest test runs of workers. A test command in the background does not show.
 
 ## [0.20.1] - 2026-12-31
 
