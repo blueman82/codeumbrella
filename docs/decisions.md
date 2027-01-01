@@ -3848,7 +3848,11 @@ These sentences of D214 no longer apply:
 - "Selected: `approved-rules` gets each file of the approved commit with a name that ends in `.md`."
 - "A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before."
 - "The page is then in `approved-rules` at the path where the link goes."
+- "The planner names it in its list of decisions."
 - "Each file needs some more git commands, about 37 ms."
+- "That is about 20 seconds for 500 files."
+- "The folder stays after the run, and nobody measured its disk space."
+- "A faster method is not necessary at this time."
 - "A usual Mac disk keeps one of the two files."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D217.
