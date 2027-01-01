@@ -8,6 +8,7 @@ from run_waits import dead_since, kill_stop, pauses
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
 DATABASE = SHARE + '/codeumbrella/metrics.db'
+HOLLIS = SHARE + '/codeumbrella/hollis'  # the data folder of Hollis
 EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which Prometheus also reads
 LIMIT = 30  # minutes: the time limit of one worker
 RINGS = 6   # active runs come first, and then the newest ones
@@ -284,7 +285,7 @@ def stops(log, n, state):
 
 
 CHAT_TIME = 3600  # seconds that a chat has for its answer. After that time, the question is for the person.
-MARKS = SHARE + '/codeumbrella/hollis/others.txt'  # the runs that a chat owns. No worker can write this file.
+MARKS = HOLLIS + '/others.txt'  # the runs that a chat owns. No worker can write this file.
 
 
 def by_chat(project, rid, state, events):
