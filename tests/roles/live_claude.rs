@@ -42,9 +42,10 @@ const FIX: &str = "Keep only \"api.anthropic.com\" in allowedDomains.";
 
 /// A simulated `claude`. Each start gets a folder `call<n>` in `bin`.
 /// The folder holds the prompt, the words, the settings and the environment.
-const CLAUDE: &str = r#"n=$(ls "$PWD/bin" | grep -c '^call')
+const CLAUDE: &str = r#"n=0
+# Two attackers start at the same time, so each start takes a free folder.
+until mkdir "$PWD/bin/call$n" 2>/dev/null; do n=$((n+1)); done
 c="$PWD/bin/call$n"
-mkdir "$c"
 env > "$c/env.txt"
 cat > "$c/prompt.txt"
 for a in "$@"; do echo "$a"; done > "$c/args.txt"
@@ -198,7 +199,8 @@ fn a_worker_gets_the_settings_text_of_its_role_with_no_change() {
     let steps = [
         ("test_before", "checker"),
         ("plan", "planner"),
-        ("attack_plan", "attacker"),
+        ("attack_risks", "attacker"),
+        ("attack_tests", "attacker"),
     ];
     for (step, role) in steps {
         let got = fs::read_to_string(call_of(&dir, step).join("settings.json"));
@@ -218,7 +220,7 @@ fn a_role_with_the_host_keeps_its_walls() {
     let run_id = id(&started);
     let plan = fs::read_to_string(call_of(&dir, "plan").join("settings.json"));
     assert_eq!(plan.unwrap(), expected(&dir, "planner", &run_id));
-    let attack = call_of(&dir, "attack_plan");
+    let attack = call_of(&dir, "attack_risks");
     let text = fs::read_to_string(attack.join("settings.json")).unwrap();
     assert_eq!(text, expected(&dir, "attacker", &run_id));
     let file: Value = serde_json::from_str(&text).unwrap();
@@ -263,7 +265,7 @@ fn a_settings_text_that_is_not_json_goes_to_claude() {
     let started = run(&dir);
     let all = out(&started);
     assert!(all.contains("Status:   Waiting"), "{all}");
-    let got = fs::read_to_string(call_of(&dir, "attack_plan").join("settings.json"));
+    let got = fs::read_to_string(call_of(&dir, "attack_risks").join("settings.json"));
     assert_eq!(got.unwrap(), "not json {");
 }
 

@@ -90,7 +90,10 @@ impl Worker for Script {
     }
 
     fn run(&self, job: &Job) -> Result<Outcome> {
-        self.calls.lock().unwrap().push(job.step.to_owned());
+        // `attack_tests` starts beside `attack_risks`, in each sequence.
+        if job.step != "attack_tests" {
+            self.calls.lock().unwrap().push(job.step.to_owned());
+        }
         let mut bad = false;
         if job.step == "test_before" {
             let mut tasks = self.tasks.lock().unwrap();
@@ -208,7 +211,7 @@ fn a_good_second_try_goes_on_to_the_plan() {
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     let calls = worker.calls();
-    let want = ["test_before", "test_before", "plan", "attack_plan"];
+    let want = ["test_before", "test_before", "plan", "attack_risks"];
     assert_eq!(calls, want);
     let tasks = worker.tasks.lock().unwrap().clone();
     assert_eq!(tasks, [TASK, TASK]);
@@ -270,7 +273,7 @@ fn a_good_test_before_goes_on_to_the_plan_and_gets_the_task_with_the_test_comman
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(worker.calls(), ["test_before", "plan", "attack_plan"]);
+    assert_eq!(worker.calls(), ["test_before", "plan", "attack_risks"]);
     let tasks = worker.tasks.lock().unwrap().clone();
     assert_eq!(tasks, [TASK]);
 }

@@ -12,6 +12,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.27.1] - 2027-01-01
 
+### Changed
+
+- Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
+
+## [0.27.1] - 2027-01-01
+
 ### Fixed
 
 - In a task of a goal, the workers read only rules files with your approval, from the default branch. Run `codeumbrella init --update`.

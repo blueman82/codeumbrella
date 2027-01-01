@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Read as _, Write as _};
+use std::iter::successors;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -1913,12 +1914,31 @@ impl Run {
         Ok(())
     }
 
-    /// The last line of the log of a step with the role `attacker`. `true`: a
-    /// step that writes `spec` or `tests` ended after it.
+    /// The last line of the log of an attack. An attack is a fan with a part of
+    /// the role `attacker`, or a step of that role that is no fan part. `true`:
+    /// a step that writes `spec` or `tests` ended after it.
     fn last_attack(&self, graph: &Graph) -> Option<(Value, bool)> {
         let lines = json_lines(&self.dir.join("log.jsonl"));
         let step = |line: &Value| line["step"].as_str().and_then(|n| graph.steps.get(n));
-        let is_attack = |l: &Value| step(l).is_some_and(|s| s.role.as_deref() == Some("attacker"));
+        let attacker = |s: &Step| s.role.as_deref() == Some("attacker");
+        let part = |name: &Value| {
+            let mut fans = graph.steps.values().flat_map(|s| &s.fan);
+            fans.any(|p| name == p.as_str())
+        };
+        // The line of a fan with an error has only the note of the stop.
+        let stopped = |l: &Value| {
+            let note = format!("Step {}: ", l["step"].as_str().unwrap_or_default());
+            l["summary"].as_str().is_some_and(|t| t.starts_with(&note))
+        };
+        let is_attack = |l: &Value| {
+            step(l).is_some_and(|s| match s.kind {
+                Kind::Fan => {
+                    let mut parts = s.fan.iter().filter_map(|p| graph.steps.get(p));
+                    !stopped(l) && parts.any(attacker)
+                }
+                _ => attacker(s) && !part(&l["step"]),
+            })
+        };
         let at = lines.iter().rposition(is_attack)?;
         let writes = |l: &Value| {
             step(l).is_some_and(|s| s.writes.iter().any(|w| w == "spec" || w == "tests"))
@@ -1939,11 +1959,21 @@ impl Run {
             return Err("the spec or a test changed after the attack".to_owned());
         }
         let summary = attack["summary"].as_str().unwrap_or_default();
+        let step = attack["step"].as_str().and_then(|n| graph.steps.get(n));
+        // The report of a fan starts with a part name, so each part gets its
+        // own look.
+        let cut = step.into_iter().flat_map(|s| &s.fan).find_map(|part| {
+            let head = format!("{part} (good): ");
+            let at = summary.find(&format!("{head}Not complete:"))?;
+            summary.get(at + head.len()..)
+        });
+        if let Some(cut) = cut {
+            return Err(one_line(cut));
+        }
         if attack["ok"] != true || summary.starts_with("Not complete:") {
             return Err(one_line(summary));
         }
         // A step with the same step in both lines starts no correction.
-        let step = attack["step"].as_str().and_then(|n| graph.steps.get(n));
         if step.is_some_and(|s| s.on_bad.is_some() && s.next == s.on_bad) {
             return Err("the last attack comes from a step that starts no correction".to_owned());
         }
@@ -1952,14 +1982,21 @@ impl Run {
 
     /// The conditions of the rule for the question about the PR.
     fn judge_approval(&self, graph: &Graph) -> Result<(), String> {
-        let fans: Vec<&String> = (graph.steps.iter())
-            .filter(|(_, s)| s.kind == Kind::Fan)
-            .map(|(name, _)| name)
-            .collect();
-        if fans.is_empty() {
+        // An attack of the plan: a fan of the role `attacker` before the tests
+        // question. Such a fan checks no code.
+        let of_plan = |s: &Step| {
+            let next = |n: &&str| graph.steps.get(*n)?.next.as_deref();
+            let mut after = successors(s.next.as_deref(), next).take(graph.steps.len());
+            s.role.as_deref() == Some("attacker") && after.any(|n| n == TESTS)
+        };
+        let fans = || graph.steps.iter().filter(|(_, s)| s.kind == Kind::Fan);
+        if fans().all(|(_, s)| of_plan(s)) {
             return Err("the sheet has no fan step".to_owned());
         }
-        for name in fans {
+        let last = self.last_attack(graph).map(|(line, _)| line);
+        // An earlier attack of the plan does not count.
+        let counts = |name: &str| last.as_ref().is_none_or(|l| l["step"] == name);
+        for (name, _) in fans().filter(|(name, s)| !of_plan(s) || counts(name)) {
             match self.state.results.get(name) {
                 None => return Err(format!("there is no result of {name}")),
                 Some(result) if !result.ok => return Err(format!("a bad result of {name}")),

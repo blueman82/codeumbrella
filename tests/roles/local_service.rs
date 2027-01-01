@@ -39,9 +39,10 @@ const BINDING: &str = r#"network={enabled=true, mode="limited", allow_local_bind
 /// folder `call<n>` in `BIN`. The folder holds the prompt, the words, the
 /// settings and the environment.
 const TOOL: &str = r#"#!/bin/sh
-n=$(ls "BIN" | grep -c '^call')
+n=0
+# Two attackers start at the same time, so each start takes a free folder.
+until mkdir "BIN/call$n" 2>/dev/null; do n=$((n+1)); done
 c="BIN/call$n"
-mkdir "$c"
 env > "$c/env.txt"
 cat > "$c/prompt.txt"
 for a in "$@"; do echo "$a"; done > "$c/args.txt"
@@ -367,7 +368,8 @@ fn a_claude_role_with_one_good_path_starts() {
     let steps = [
         ("test_before", "checker"),
         ("plan", "planner"),
-        ("attack_plan", "attacker"),
+        ("attack_risks", "attacker"),
+        ("attack_tests", "attacker"),
     ];
     for (step, role) in steps {
         let text = read(&role_file(&dir, role, "claude.json"));
@@ -389,7 +391,8 @@ fn a_codex_role_with_one_good_path_starts() {
     let steps = [
         ("test_before", "checker"),
         ("plan", "planner"),
-        ("attack_plan", "attacker"),
+        ("attack_risks", "attacker"),
+        ("attack_tests", "attacker"),
     ];
     for (step, role) in steps {
         let text = read(&role_file(&dir, role, "codex.txt"));
@@ -405,7 +408,7 @@ fn a_claude_role_with_a_socket_keeps_its_other_walls() {
     let good = socket(&dir);
     give_claude(&dir, "attacker", "allowUnixSockets", &json!([good]));
     let run_id = waits(&dir, "claude");
-    let text = settings_of(&dir, "attack_plan");
+    let text = settings_of(&dir, "attack_risks");
     let mut file: Value = serde_json::from_str(&text).unwrap();
     let network = file["sandbox"]["network"].as_object_mut().unwrap();
     let sockets = network.remove("allowUnixSockets").expect("the entry");
@@ -415,7 +418,7 @@ fn a_claude_role_with_a_socket_keeps_its_other_walls() {
     let default = filled(&default, &dir, &run_id);
     let default: Value = serde_json::from_str(&default).unwrap();
     assert_eq!(file, default);
-    let args = read(&call_of(&dir, "attack_plan").join("args.txt"));
+    let args = read(&call_of(&dir, "attack_risks").join("args.txt"));
     let lines: Vec<&str> = args.lines().collect();
     let after = |word: &str| {
         let found = lines.iter().position(|l| *l == word);
@@ -424,7 +427,7 @@ fn a_claude_role_with_a_socket_keeps_its_other_walls() {
     assert_eq!(after("--permission-mode"), "dontAsk");
     assert_eq!(after("--setting-sources"), "");
     assert!(lines.contains(&"--strict-mcp-config"), "{args}");
-    let worker_env = read(&call_of(&dir, "attack_plan").join("env.txt"));
+    let worker_env = read(&call_of(&dir, "attack_risks").join("env.txt"));
     assert!(!worker_env.contains("a-secret"), "a GitHub token");
     // A different role gets no socket.
     let plan = settings_of(&dir, "plan");
@@ -438,21 +441,21 @@ fn a_codex_role_with_a_socket_keeps_its_other_walls() {
     let entry = codex_entry(&socket(&dir));
     give_codex(&dir, "attacker", &entry);
     let run_id = waits(&dir, "codex");
-    let text = settings_of(&dir, "attack_plan");
+    let text = settings_of(&dir, "attack_risks");
     let entry = format!("{entry}, ");
     assert_eq!(text.matches(entry.as_str()).count(), 1, "{text}");
     // Without the entry, the settings are the default ones.
     let default = read(&root().join("roles/attacker.codex.txt"));
     let default = filled(default.trim(), &dir, &run_id);
     assert_eq!(text.replacen(&entry, "", 1), default);
-    let args = read(&call_of(&dir, "attack_plan").join("args.txt"));
+    let args = read(&call_of(&dir, "attack_risks").join("args.txt"));
     let lines: Vec<&str> = args.lines().collect();
     let pair = |a: &str, b: &str| lines.windows(2).any(|w| w == [a, b]);
     assert!(pair("--enable", "network_proxy"), "{args}");
     let role = r#"default_permissions="role""#;
     assert!(pair("-c", role), "{args}");
     assert!(lines.contains(&"--ignore-user-config"), "{args}");
-    let worker_env = read(&call_of(&dir, "attack_plan").join("env.txt"));
+    let worker_env = read(&call_of(&dir, "attack_risks").join("env.txt"));
     assert!(!worker_env.contains("a-secret"), "a GitHub token");
     // A different role gets no socket.
     let plan = settings_of(&dir, "plan");

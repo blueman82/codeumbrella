@@ -263,6 +263,13 @@ fn the_example_sheet_gives_each_worker_its_three_lines() {
             }
             continue;
         };
+        // A fan has the role of its parts, and no line of a worker.
+        if step["type"] == "fan" {
+            for key in KEYS {
+                assert!(step[key].is_null(), "{name}: {key}");
+            }
+            continue;
+        }
         workers += 1;
         let hard = ["planner", "attacker", "task_planner"].contains(&role);
         // The last attack looks at the plan with a different model.
