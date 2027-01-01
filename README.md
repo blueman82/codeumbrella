@@ -4,7 +4,9 @@ Codeumbrella is a software factory. You give it a task. It gives the task to wor
 
 Code goes into `main` only after two things. By default, you give approval for the tests and for the PR. The block `ask_person` can let machine checks give them.
 
-By default, the factory stops two times for you: for the tests, and for the `pull request` (PR). With `ask_person`, machine checks can answer. A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`. You answer yes or no each time.
+By default, the factory stops two times for you: for the tests, and for the `pull request` (PR). With `ask_person`, machine checks can answer. A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`.
+
+You answer each question with yes or no. At the tests question, you can also say in a chat or in Hollis what must change. The chat or Hollis then picks yes or no, and tells you why. When you answer the PR question (`approval`), a clear yes stays necessary for the merge.
 
 The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
@@ -524,7 +526,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a chat: `/codeumbrella <task>`
    - In a terminal: `codeumbrella run "<task>"`
 4. When the run stops, answer yes or no:
-   - In a chat, tell the chat your answer.
+   - In a chat, tell the chat your answer. At the tests question, you can also say what must change.
    - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
    - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`. The start of the text also gives the name in the log, for example `A chat` after `The chat gave this yes`.
    - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer. A message that proved one answer of a run is no proof for a different question or run.
