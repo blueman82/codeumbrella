@@ -3840,36 +3840,6 @@ This change ends this sentence of D213: "The other steps that write there do not
 
 Rule: `docs/rules/merge.md` and `docs/rules/safety.md`, the lines with the mark D217.
 
-## D218. Nine small gaps in the automatic checks
-
-Date: 1 January 2027
-
-The causes:
-
-- The checker had only words for the compare with the default branch, with no `--no-replace-objects`.
-- The list of the merged PRs starts with the last change. Comments on five earlier merged PRs could push the last merge out.
-- The exporter could show "closed by clean" for a run that continued after a `resume`.
-- `test-cover` counted `cargo test -- --test engine` as a full run of the target `engine`.
-- The click robot looked at the sequence of the phone rows only in the page code.
-
-The designs:
-
-- The checker page gets the full command of the compare. Only a new option in words was rejected.
-- The step reads more lists of the merged PRs by the merge time. A longer first list was rejected again, as in D191.
-- The checks of the first list stay necessary too. Without them, a hold of `merge` becomes weaker.
-- This sentence of D191 no longer applies: "The limit: five other merged PRs that change after the last merge push it out of the list."
-- After a clean, the first `resumed` or `requeued` ends a stop.
-- Only a word before `--` can name a test target. A refusal of only `--test` after `--` was rejected.
-- The robot also reads the boxes of the rows on the screen. A look at only the top of each box was rejected.
-
-The limits:
-
-- The last list has 5 PRs. With 6 or more merges in one second, it does not show each one.
-- The search of GitHub can show a merge some seconds late. A last list with no such PR is an error of `gh`.
-- Rows that overlap by 12 pixels or less count as one above the other.
-
-Rule: `docs/rules/merge.md`, the lines with the mark D218.
-
 ## D218. No worker can go around an approved rule page
 
 Set by: the chat, 1 January 2027, with the authority of the person
@@ -3917,3 +3887,33 @@ These sentences of D214 no longer apply:
 - "A usual Mac disk keeps one of the two files."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D218.
+
+## D219. Nine small gaps in the automatic checks
+
+Date: 1 January 2027
+
+The causes:
+
+- The checker had only words for the compare with the default branch, with no `--no-replace-objects`.
+- The list of the merged PRs starts with the last change. Comments on five earlier merged PRs could push the last merge out.
+- The exporter could show "closed by clean" for a run that continued after a `resume`.
+- `test-cover` counted `cargo test -- --test engine` as a full run of the target `engine`.
+- The click robot looked at the sequence of the phone rows only in the page code.
+
+The designs:
+
+- The checker page gets the full command of the compare. Only a new option in words was rejected.
+- The step reads more lists of the merged PRs by the merge time. A longer first list was rejected again, as in D191.
+- The checks of the first list stay necessary too. Without them, a hold of `merge` becomes weaker.
+- This sentence of D191 no longer applies: "The limit: five other merged PRs that change after the last merge push it out of the list."
+- After a clean, the first `resumed` or `requeued` ends a stop.
+- Only a word before `--` can name a test target. A refusal of only `--test` after `--` was rejected.
+- The robot also reads the boxes of the rows on the screen. A look at only the top of each box was rejected.
+
+The limits:
+
+- The last list has 5 PRs. With 6 or more merges in one second, it does not show each one.
+- The search of GitHub can show a merge some seconds late. A last list with no such PR is an error of `gh`.
+- Rows that overlap by 12 pixels or less count as one above the other.
+
+Rule: `docs/rules/merge.md`, the lines with the mark D219.
