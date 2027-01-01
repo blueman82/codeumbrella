@@ -583,7 +583,13 @@ The machine checks answer only with each proof. If not, you get the question wit
 - A change of a permission, a wall, a rules page or these two settings.
 - A weaker check, test or hold.
 - A change in `.github`, `.claude` or `.codeumbrella`.
+- A change of a rules page. Also a change of a `.md` file if an `AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md` names it. `CHANGELOG.md` and `docs/decisions.md` at the project root do not count. (D234)
+- A change of the target of a simple link at such a path. A simple link has its target in the project, with no second link in that path or below it. (D234)
+- Each other link at such a path, and each changed submodule. (D234)
+- A text that the words checker did not check, with a line `not checked:`. (D234)
 - A permanent step, such as a release to live users.
+
+The folders `src/`, `tests/`, `scripts/` and `skills/` are no protected paths, if no other point of this list applies. So keep `approval: true` in the project of the factory itself. (D234)
 
 After a no in a run, you get each question of that run. A goal keeps its questions as they are. The PR text names the machine checks that answered.
 

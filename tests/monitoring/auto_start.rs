@@ -51,9 +51,14 @@ for n, options in enumerate([[], sheet]):
     assert found == options, (line, found)
 ";
 
-/// An answer of the machine checks has no event `asked` before it. Hollis
-/// shows each answer with its own text and its own time.
-const ANSWERS: &str = r"
+/// The start of each script about the texts of the answers. `check` makes a run
+/// with these log lines of the tests question. Hollis must show each line one
+/// time, with its own text and its own time.
+///
+/// An answer of the machine checks has no event `asked` before it. A skipped
+/// question has only the event `skipped`. It starts 3 seconds before its log
+/// line, because that line has 3 seconds.
+const RECORD: &str = r"
 import json, os, sys
 root, home = sys.argv[1], sys.argv[2]
 sys.path.insert(0, root + '/monitoring/hollis')
@@ -67,25 +72,31 @@ import facts
 step = 'look_at_tests'
 machine = 'The machine checks gave this answer: risks, tests.'
 person = 'The person said yes. Add a test.'
+skip = 'No tests question. Changed paper tests: tests/a.rs'
 clock = lambda minute: f'2025-12-01T11:{minute}:00Z'
 
 def lines(path, items):
     with open(path, 'w') as f:
         f.write(''.join(json.dumps(x) + '\n' for x in items))
 
-for n, said in enumerate([[machine, person], [person, machine]]):
+def check(n, said):
     log, events, want = [], [], []
-    for text, start, end in zip(said, ('10', '30'), ('20', '40')):
-        line = dict(step=step, ok=True, time=clock(end), seconds=3)
+    for k, text in enumerate(said):
+        start, end = clock(10 + 12 * k), clock(16 + 12 * k)
+        line = dict(step=step, ok=True, time=end, seconds=3)
         log.append(dict(line, summary=text))
-        answer = dict(event='answered', step=step, ok=True, time=clock(end))
+        if text == skip:
+            events.append(dict(event='skipped', step=step, time=end))
+            want.append((text, facts.ms(end) - 3000, facts.ms(end)))
+            continue
+        answer = dict(event='answered', step=step, ok=True, time=end)
         if text == machine:
             start = end
             answer.update(by='machine_checks', checks=['risks', 'tests'])
         else:
-            events.append(dict(event='asked', step=step, time=clock(start)))
+            events.append(dict(event='asked', step=step, time=start))
         events.append(answer)
-        want.append((text, facts.ms(clock(start)), facts.ms(clock(end))))
+        want.append((text, facts.ms(start), facts.ms(end)))
     folder = f'{home}/shop/.codeumbrella/runs/run-{n}'
     os.makedirs(folder)
     state = dict(task='A task', status='Done', at=None, note='')
@@ -96,6 +107,49 @@ for n, said in enumerate([[machine, person], [person, machine]]):
     items = facts.record(f'shop/run-{n}')['items']
     found = [(i['own'], i['start'], i['end']) for i in items if i['step'] == step]
     assert found == want, (found, want)
+";
+
+/// Runs with no skipped question.
+const ANSWERS: &str = r"
+for n, said in enumerate([[machine, person], [person, machine]]):
+    check(n, said)
+";
+
+/// Runs with a skipped tests question. The words in the middle of an answer
+/// make no skipped question.
+const SKIPS: &str = r"
+inner = 'The person said yes. No tests question. Go on.'
+for n, said in enumerate([
+    [skip, person],
+    [skip, machine],
+    [person, skip, machine],
+    [skip, skip, person, machine],
+    [skip, inner],
+    [person, skip],
+]):
+    check(n, said)
+";
+
+/// The text that the AI of Hollis gets about the page, and the text of the tour
+/// about the streams. The test reads the second one from `main.js`.
+const TEXTS: &str = r"
+import os, re, sys
+root, home = sys.argv[1], sys.argv[2]
+hollis = root + '/monitoring/hollis'
+sys.path.insert(0, hollis)
+config, share = home + '/config', home + '/share'
+os.environ.update(HOME=home, XDG_CONFIG_HOME=config, XDG_DATA_HOME=share)
+import server
+rules = server.RULES.split('\n')
+about = [x for x in rules if x.startswith('The page round you:')]
+with open(hollis + '/src/main.js', encoding='utf-8') as f:
+    page = f.read()
+tour = re.findall('Each stream is one task., x: `([^`]+)`', page)
+assert len(about) == len(tour) == 1, (about, tour)
+for text in about + tour:
+    for word in ('ask_person', 'machine checks', 'default'):
+        assert word in text, (word, text)
+assert 'After your yes' not in tour[0], tour
 ";
 
 /// Runs a script of this file with `python3`.
@@ -125,5 +179,15 @@ fn hollis_knows_the_command_auto_start() {
 
 #[test]
 fn hollis_shows_each_answer_with_its_own_text() {
-    python(ANSWERS);
+    python(&format!("{RECORD}{ANSWERS}"));
+}
+
+#[test]
+fn hollis_shows_each_answer_after_a_skipped_question_with_its_own_text() {
+    python(&format!("{RECORD}{SKIPS}"));
+}
+
+#[test]
+fn the_texts_of_hollis_tell_that_machine_checks_can_answer() {
+    python(TEXTS);
 }

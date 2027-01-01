@@ -357,7 +357,7 @@ def read_run(project, rid, state, plain):
 
     # Each step with a question. A new sheet can have questions that this code does not know.
     # An answer of the machine checks has no question before it.
-    gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked' or e.get('by') == 'machine_checks'}
+    gates, skipped, questions = {}, [], {e['step'] for e in events if e['event'] == 'asked' or e.get('by') == 'machine_checks'}
     # The first logs do not mark a worker. But each worker has its own `trace` file.
     traces = {os.path.basename(p).split('.')[0] for p in glob.glob(d + '*.1.trace.jsonl')}
     waits = pauses(events)
@@ -372,7 +372,11 @@ def read_run(project, rid, state, plain):
     for n, x in enumerate(log):
         step, end = x['step'], ms(x['time'])
         if step in questions or words.step(step)[0] == 'gate':
-            gates.setdefault(step, []).append(x)
+            # A skipped question has no answer, so it takes the text of no answer.
+            if (x.get('summary') or '').startswith('No tests question.'):
+                skipped.append(x)
+            else:
+                gates.setdefault(step, []).append(x)
         elif x.get('worker_seconds') is not None or step in traces or (step == 'build' and not x['ok']):
             start = after_waits(step, end - round(x['seconds'] * 1000), end)
             add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x, n)
@@ -396,10 +400,10 @@ def read_run(project, rid, state, plain):
             if machine:
                 items[-1]['late_start'] = True
             asked = None
-    for step, found in gates.items():  # an answer from before the event file
-        for x in found[seen.get(step, 0):]:
-            add(step, 'gate', ms(x['time']) - round(x['seconds'] * 1000), ms(x['time']), not x['ok'], x.get('summary'))
-            items[-1]['late_start'] = True
+    # Also an answer from before the event file.
+    for x in skipped + [x for step, found in gates.items() for x in found[seen.get(step, 0):]]:
+        add(x['step'], 'gate', ms(x['time']) - round(x['seconds'] * 1000), ms(x['time']), not x['ok'], x.get('summary'))
+        items[-1]['late_start'] = True
     if asked and state['status'] == 'Waiting':
         add(asked['step'], 'chat' if by_chat(project, rid, state, events) else 'gate', ms(asked['time']), None, False, state.get('note'))
     began = work_start(d, state, events, waits) if state['status'] == 'Running' and state.get('at') else None
