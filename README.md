@@ -20,7 +20,7 @@ The learner turns each problem of a run into a lesson. A lesson that a test can 
 
 Each no of the person or of a chat gives a lesson, or the learner tells the cause.
 
-After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run. The steps that keep lessons and follow-up tasks work only with the record of the merge.
+After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run and the copy of the approved files. The steps that keep lessons and follow-up tasks work only with the record of the merge.
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
@@ -460,7 +460,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a chat, tell the chat your answer.
    - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
    - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`. The start of the text also gives the name in the log, for example `A chat` after `The chat gave this yes`.
-   - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer.
+   - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer. A message that proved one answer of a run is no proof for a different question of that run.
    - The text of a yes at `approval` gets to a worker only after a `conflict` with `main`. For a necessary correction there, say no.
    - The start of the text gives the name in the heading that the worker reads. An example is `The person gave this yes`.
 
@@ -497,7 +497,7 @@ A run with the status `Running` stops the update. So do a new run folder with no
 | Stop | Yes | No, with your text |
 |---|---|---|
 | The tests | The builder starts. | The planner writes the tests again. |
-| The PR | The supervisor merges. Then it adds the lessons to `.codeumbrella/lessons.md`, and removes done entries with a merged PR. Then it puts the follow-up tasks into the queue. Then `clean_up` removes the two copies of the run. | The planner corrects the spec and the tests. You see the tests again. The same PR gets the new code, a new title and a new text. |
+| The PR | The supervisor merges. Then it adds the lessons to `.codeumbrella/lessons.md`, and removes done entries with a merged PR. Then it puts the follow-up tasks into the queue. Then `clean_up` removes the two copies of the run and the copy of the approved files. | The planner corrects the spec and the tests. You see the tests again. The same PR gets the new code, a new title and a new text. |
 
 A point of your task can have two meanings. Then the planner makes a decision and lists it at the top of the spec. At the tests stop, the chat tells you each such decision. In a terminal, read the top of `.codeumbrella/runs/<run-id>/papers/spec/spec.md`.
 

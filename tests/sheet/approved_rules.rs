@@ -19,29 +19,30 @@ const ID: &str = "run-9";
 /// The branch of that run.
 const BRANCH: &str = "codeumbrella/run-9";
 
-/// The start of the line for a rules file that is not in the folder.
+/// The start of the line for a file that is not in the folder.
 const SKIPPED: &str = "Not in approved-rules: ";
 
-/// The value of `BAD_CALL` for a write error. The run folder refuses each new
-/// file from the first `git ls-tree` on.
-const CLOSE: &str = "close";
+/// The file next to the folder. It tells that the folder has each file of its
+/// commit. An earlier version of the factory wrote no such file.
+const FULL: &str = "approved-rules.full";
 
-/// The simulated `git`. It gives an error for a call with the word in
-/// `BAD_CALL`. Each other call goes to the actual `git`.
+/// The files that the setup of a test project adds. [`rules`] does not give
+/// them.
+const BASE: [&str; 2] = ["base.txt", "first.txt"];
+
+/// The start of the value of `BAD_CALL` for a write error. The number of a
+/// call comes after it. The run folder refuses each new file from that call on.
+const CLOSE: &str = "close ";
+
+/// The simulated `git`. It counts its calls in the file `CU_CALLS`. It gives
+/// an error for the call with the number in `BAD_CALL`. Each other call goes
+/// to the actual `git`.
 const GIT: &str = r#"#!/bin/sh
-words=" $* "
+echo call >> "$CU_CALLS"
+n=$(($(wc -l < "$CU_CALLS")))
 case $BAD_CALL in
-"") ;;
-close)
-  case $words in
-  *" ls-tree "*) chmod 555 "$CU_RUN" ;;
-  esac
-  ;;
-*)
-  case $words in
-  *" $BAD_CALL "*) echo "a simulated error" >&2; exit 1 ;;
-  esac
-  ;;
+"$n") echo "a simulated error" >&2; exit 1 ;;
+"close $n") chmod 555 "$CU_RUN" ;;
 esac
 PATH=${PATH#*:}
 export PATH
@@ -57,6 +58,16 @@ fn put(dir: &Path, files: &[(&str, &str)]) {
     }
 }
 
+/// Makes symbolic links in a folder. Each row has a path and the text of the
+/// link.
+fn put_links(dir: &Path, links: &[(&str, &str)]) {
+    for (name, to) in links {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        symlink(to, path).unwrap();
+    }
+}
+
 /// Makes a commit with each file of a git folder.
 fn commit(dir: &Path) {
     git(dir, &["add", "--all", "--force"]);
@@ -65,6 +76,14 @@ fn commit(dir: &Path) {
 
 fn head(dir: &Path) -> String {
     git(dir, &["rev-parse", "HEAD"])
+}
+
+/// The text of a file. A bad read stops the test with the path.
+fn read(path: &Path) -> String {
+    match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) => panic!("{}: {e}", path.display()),
+    }
 }
 
 /// The rows as [`rules`] gives them.
@@ -76,7 +95,8 @@ fn pairs(files: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// The path and the text of each file in `approved-rules` of a run folder,
-/// sorted. Each file must be a plain file.
+/// sorted. A symbolic link has `-> ` and its target as the text. The files of
+/// [`BASE`] are not in the list.
 fn rules(run: &Path) -> Vec<(String, String)> {
     let top = run.join("approved-rules");
     let mut found = Vec::new();
@@ -91,10 +111,19 @@ fn rules(run: &Path) -> Vec<(String, String)> {
                 todo.push(path);
                 continue;
             }
-            assert!(kind.is_file(), "no plain file: {}", path.display());
-            let text = fs::read_to_string(&path).unwrap();
             let name = path.strip_prefix(&top).unwrap();
-            found.push((name.display().to_string(), text));
+            let name = name.display().to_string();
+            if BASE.contains(&name.as_str()) {
+                continue;
+            }
+            let text = if kind.is_symlink() {
+                format!("-> {}", fs::read_link(&path).unwrap().display())
+            } else {
+                assert!(kind.is_file(), "no plain file: {name}");
+                let bytes = fs::read(&path).unwrap();
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
+            found.push((name, text));
         }
     }
     found.sort();
@@ -167,13 +196,25 @@ impl Project {
         put(&self.run(), &[("state.json", state.as_str())]);
     }
 
+    /// Removes all files of the run folder but its notebook. So a step that
+    /// makes a work copy can start again.
+    fn empty(&self) {
+        let run = self.run();
+        set_mode(&run, 0o755);
+        let state = fs::read(run.join("state.json")).unwrap();
+        fs::remove_dir_all(&run).unwrap();
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join("state.json"), state).unwrap();
+    }
+
     /// Runs a step of the default sheet, up to its first bad command. Gives
-    /// the output of the last command. A `git` call with the word `bad_call`
-    /// gives an error. [`CLOSE`] gives a write error.
+    /// the output of the last command. The `git` call with the number
+    /// `bad_call` gives an error. [`CLOSE`] gives a write error.
     fn start(&self, name: &str, bad_call: &str) -> Output {
         let graph = common::default_sheet();
         let bin = self.base.join("bin");
         let path = env::var("PATH").unwrap();
+        fs::write(self.base.join("calls"), "").unwrap();
         let mut last = None;
         for words in &graph.step(name).unwrap().run {
             let words = words.iter().map(|w| w.replace("{run}", ID));
@@ -182,6 +223,7 @@ impl Project {
             command.args(&words[1..]).current_dir(&self.dir);
             command.env("PATH", format!("{}:{path}", bin.display()));
             command.env("BAD_CALL", bad_call);
+            command.env("CU_CALLS", self.base.join("calls"));
             command.env("CU_RUN", self.run());
             command.env("GIT_CONFIG_GLOBAL", "/dev/null");
             command.env("GIT_CONFIG_SYSTEM", "/dev/null");
@@ -193,6 +235,11 @@ impl Project {
             }
         }
         last.expect("a step with a command")
+    }
+
+    /// The count of the `git` calls of the last [`Project::start`].
+    fn calls(&self) -> usize {
+        read(&self.base.join("calls")).lines().count()
     }
 
     /// Runs a step that must be good. Gives its text.
@@ -235,48 +282,179 @@ fn copy_writes_each_rules_file_of_the_base_commit_in_its_folder() {
         ("CLAUDE.md", "root for one tool\n"),
         ("api/AGENTS.md", "api\n"),
         ("api/v 1/é/AGENTS.md", "deep\n"),
+        ("docs/AGENTS.md.txt", "a different name\n"),
         ("web/CLAUDE.md", "web\n"),
     ];
-    let project = Project::new(|dir| {
-        put(dir, &files);
-        // These names are different names.
-        put(dir, &[("docs/AGENTS.md.txt", "no\n")]);
-        put(dir, &[("docs/AGENTSxmd", "no\n")]);
-    });
+    let project = Project::with(&files);
     // A file with no commit is not approved.
     put(&project.dir, &[("new/AGENTS.md", "no commit\n")]);
     project.good("copy");
     assert_eq!(rules(&project.run()), pairs(&files));
 }
 
-/// The pages of an approved commit. Two of them have a text that removes a
+/// The files of an approved commit. Two of them have a text that removes a
 /// `CLAUDE.md`. A page with such a text stays.
-const PAGES: [(&str, &str); 7] = [
+const PAGES: [(&str, &str); 16] = [
     (".claude/rules/one.md", "in a locked folder\n"),
+    (".editorconfig", "a hidden name\n"),
+    ("AGENTS.md", "root\n"),
+    ("CONTRIBUTING", "no name end\n"),
     ("docs/MY-AGENTS.md", "a page\n"),
+    ("docs/page.md.txt", "a text page\n"),
+    ("docs/pagexmd", "no point\n"),
+    ("docs/rules/more.rst", "more\n"),
     ("docs/rules/safety.md", "safety\n"),
+    ("docs/style.txt", "style\n"),
     ("import.md", "@AGENTS.md\n"),
     ("same.md", "root\n"),
+    ("src/main.rs", "code\n"),
     ("web/README.md", "web\n"),
+    ("web/v 1/a b.txt", "a space\n"),
     ("web/v 1/é.md", "deep\n"),
 ];
 
-/// A rules file can name each page of the project. So the folder has each
-/// file with a name that ends in `.md`, and no other file.
+/// A rules file can name each file of the project as a page. So the folder
+/// has each file of the commit.
 #[test]
-fn copy_writes_each_page_of_the_base_commit() {
-    let mut files = PAGES.to_vec();
-    files.push(("AGENTS.md", "root\n"));
+fn copy_writes_each_file_of_the_base_commit() {
+    let project = Project::with(&PAGES);
+    // A page with no commit is not approved.
+    let new = [
+        ("docs/new.md", "no commit\n"),
+        ("docs/new.txt", "no commit\n"),
+    ];
+    put(&project.dir, &new);
+    project.good("copy");
+    assert_eq!(rules(&project.run()), pairs(&PAGES));
+    let base = project.run().join("approved-rules/base.txt");
+    assert_eq!(read(&base), "base\n");
+}
+
+/// Git changes a file with one of these lines when it writes the file, or it
+/// does not write the file.
+const ATTRIBUTES: &str = "*.md text eol=crlf
+*.txt filter=loud
+dated.rst export-subst
+hidden export-ignore
+id.rst ident
+";
+
+/// The bytes of a file that is not text.
+const BYTES: [u8; 6] = [0, 0xff, b'\n', 0xfe, b'\r', b'\n'];
+
+/// The person gave approval for the bytes of the commit. So no setting of git
+/// changes them, and no command of a git setting starts.
+#[test]
+fn each_file_has_the_bytes_of_the_commit() {
+    let files = [
+        (".gitattributes", ATTRIBUTES),
+        ("AGENTS.md", "root\n"),
+        ("dated.rst", "$Format:%H$\n"),
+        ("hidden/page.rst", "hidden\n"),
+        ("id.rst", "$Id$\n"),
+        ("style.txt", "quiet\n"),
+    ];
+    let project = Project::new(|dir| {
+        let loud = "sed s/quiet/loud/";
+        git(dir, &["config", "filter.loud.smudge", loud]);
+        git(dir, &["config", "filter.loud.clean", "cat"]);
+        put(dir, &files);
+        fs::write(dir.join("page.bin"), BYTES).unwrap();
+    });
+    let mut want = pairs(&files);
+    let text = String::from_utf8_lossy(&BYTES).into_owned();
+    want.push(("page.bin".to_owned(), text));
+    want.sort();
+    project.copy();
+    assert_eq!(rules(&project.run()), want, "copy");
+    project.good("take_master");
+    assert_eq!(rules(&project.run()), want, "take_master");
+    let path = project.run().join("approved-rules/page.bin");
+    assert_eq!(fs::read(path).unwrap(), BYTES);
+}
+
+/// The git config of the project can also set a line end or a filter, with no
+/// file in the commit. The step `take_master` reads that config. A filter is a
+/// command, and the step has no sandbox.
+#[test]
+fn a_git_setting_of_the_project_changes_no_file_and_starts_no_command() {
+    let files = [
+        ("AGENTS.md", "root\n"),
+        ("docs/page.md", "a page\n"),
+        ("docs/style.txt", "quiet\n"),
+    ];
+    let project = Project::with(&files);
+    let mark = project.base.join("started");
+    let lines = project.base.join("attributes");
+    fs::write(&lines, "*.txt filter=loud\n").unwrap();
+    let lines = lines.display().to_string();
+    let loud = format!("touch '{}'; sed s/quiet/loud/", mark.display());
+    let settings = [
+        ("core.autocrlf", "true"),
+        ("core.attributesFile", lines.as_str()),
+        ("filter.loud.smudge", loud.as_str()),
+    ];
+    for (name, value) in settings {
+        git(&project.dir, &["config", name, value]);
+    }
+    let check = |step: &str| {
+        assert_eq!(rules(&project.run()), pairs(&files), "{step}");
+        assert!(!mark.exists(), "{step}: a filter started");
+    };
+    project.copy();
+    check("copy");
+    project.good("take_master");
+    check("take_master");
+}
+
+/// The file `.gitmodules` of a project with the submodule `lib`.
+const MODULES: &str = "[submodule \"lib\"]\n\tpath = lib\n\turl = ../lib\n";
+
+/// A submodule is a different git project. The commit has only the id of a
+/// commit of that project. So its files and the links to them are not there,
+/// and the step is good.
+#[test]
+fn a_submodule_gives_a_line_and_no_file() {
+    let files = [(".gitmodules", MODULES), ("AGENTS.md", "root\n")];
     let project = Project::new(|dir| {
         put(dir, &files);
-        put(dir, &[("docs/page.md.txt", "no\n")]);
-        put(dir, &[("docs/pagexmd", "no\n")]);
-        put(dir, &[("src/main.rs", "no\n")]);
+        put_links(dir, &[("lib-page.md", "lib/page.md"), ("other", "lib")]);
     });
-    // A page with no commit is not approved.
-    put(&project.dir, &[("docs/new.md", "no commit\n")]);
-    project.good("copy");
-    assert_eq!(rules(&project.run()), pairs(&files));
+    let dir = &project.dir;
+    // The project does not have the commit with this id.
+    let entry = format!("160000,{},lib", "1".repeat(40));
+    git(dir, &["update-index", "--add", "--cacheinfo", &entry]);
+    git(dir, &["commit", "--quiet", "-m", "a submodule"]);
+    git(dir, &["push", "--quiet", "origin", "master"]);
+    let check = |said: &str| {
+        let names = ["lib", "lib-page.md", "other"];
+        assert_eq!(skipped(said), names, "{said}");
+        assert_eq!(rules(&project.run()), pairs(&files), "{said}");
+    };
+    check(&project.good("copy"));
+    git(&project.work(), &["checkout", "--quiet", "-b", BRANCH]);
+    check(&project.good("take_master"));
+}
+
+/// A large project has many files. One start of git for each file makes the
+/// step too slow there.
+#[test]
+fn more_files_start_no_more_git_commands() {
+    let mut counts = Vec::new();
+    for size in [2, 40] {
+        let project = Project::new(|dir| {
+            for n in 0..size {
+                for end in ["md", "txt"] {
+                    let name = format!("docs/{n}.{end}");
+                    put(dir, &[(name.as_str(), "a page\n")]);
+                }
+            }
+        });
+        project.good("copy");
+        assert_eq!(rules(&project.run()).len(), 2 * size);
+        counts.push(project.calls());
+    }
+    assert_eq!(counts[0], counts[1], "git starts for each file");
 }
 
 /// A control character is for example a line end or a tab. Such a path gives
@@ -293,10 +471,11 @@ fn a_path_with_a_control_character_gives_a_line_and_no_file() {
         put(dir, &[("a\nb/AGENTS.md", "no\n")]);
         put(dir, &[("c\td/CLAUDE.md", "no\n")]);
         put(dir, &[("g\nh.md", "no\n")]);
+        put(dir, &[("i\nj.txt", "no\n")]);
     });
     let said = project.good("copy");
     assert_eq!(rules(&project.run()), pairs(&files));
-    let want = ["a?b/AGENTS.md", "c?d/CLAUDE.md", "g?h.md"];
+    let want = ["a?b/AGENTS.md", "c?d/CLAUDE.md", "g?h.md", "i?j.txt"];
     assert_eq!(skipped(&said), want, "{said}");
 }
 
@@ -363,52 +542,198 @@ fn a_claude_md_that_only_imports_agents_md_is_not_there() {
     assert_eq!(rules(&project.run()), want);
 }
 
+// ---------------------------------------------------------------------
+// The symbolic links
+// ---------------------------------------------------------------------
+
 /// The plain files of the project with links.
-const PLAIN: [(&str, &str); 5] = [
+const PLAIN: [(&str, &str); 6] = [
     ("a/CLAUDE.md", "a\n"),
     ("b/AGENTS.md", "b\n"),
+    ("docs/deep/page.txt", "deep\n"),
     ("docs/rules.md", "shared\n"),
     ("same/AGENTS.md", "same\n"),
     ("same/CLAUDE.md", "same\n"),
 ];
 
 /// The links of that project. Each row has a path and the text of the link.
-const LINKS: [(&str, &str); 8] = [
+const LINKS: [(&str, &str); 27] = [
     ("a/AGENTS.md", "CLAUDE.md"),
+    ("again", "docs/dot"),
     ("b/CLAUDE.md", "AGENTS.md"),
     ("c/AGENTS.md", "../docs/rules.md"),
     ("d/AGENTS.md", "none.md"),
     ("d/no.md", "/etc/hosts"),
+    ("docs/dot", "./deep"),
+    ("docs/dot.md", "./rules.md"),
     ("docs/link.md", "rules.md"),
+    ("docs/own", "."),
+    ("docs/text.txt", "rules.md"),
+    ("docs/top", ".."),
+    ("dot.txt", "docs/dot/page.txt"),
     ("e/CLAUDE.md", "/etc/hosts"),
     ("f/AGENTS.md", "../docs"),
+    ("g/pages", "../docs"),
+    ("g/slash", "../docs/"),
+    ("gone", "none"),
+    ("h", "g/pages"),
+    ("h.txt", "h/rules.md"),
+    ("loop", "loop"),
+    ("out", "/etc"),
+    ("own.md", "docs/own/rules.md"),
+    ("root", "."),
+    ("twice", "again/"),
+    ("up", "../.."),
+    ("via.md", "out/hosts"),
 ];
 
 /// Two rules files of a folder with the same text give one file. Two pages
-/// with the same text stay. A link gives the text of its file, if the commit
-/// has that file.
+/// with the same text stay. A link to a file gives the text of that file. A
+/// link to a folder stays a link. Each of them stays only if the commit has
+/// its target.
 #[test]
-fn a_link_gives_its_text_and_the_same_text_comes_one_time() {
+fn a_link_gives_its_text_or_its_folder() {
     let project = Project::new(|dir| {
         put(dir, &PLAIN);
-        for (name, to) in LINKS {
-            let path = dir.join(name);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            symlink(to, path).unwrap();
-        }
+        put_links(dir, &LINKS);
     });
     let said = project.good("copy");
     let want = [
         ("a/AGENTS.md", "a\n"),
+        ("again", "-> docs/dot"),
         ("b/AGENTS.md", "b\n"),
         ("c/AGENTS.md", "shared\n"),
+        ("docs/deep/page.txt", "deep\n"),
+        ("docs/dot", "-> ./deep"),
+        ("docs/dot.md", "shared\n"),
         ("docs/link.md", "shared\n"),
+        ("docs/own", "-> ."),
         ("docs/rules.md", "shared\n"),
+        ("docs/text.txt", "shared\n"),
+        ("docs/top", "-> .."),
+        ("dot.txt", "deep\n"),
+        ("g/pages", "-> ../docs"),
+        ("g/slash", "-> ../docs/"),
+        ("h", "-> g/pages"),
+        ("h.txt", "shared\n"),
+        ("own.md", "shared\n"),
+        ("root", "-> ."),
         ("same/AGENTS.md", "same\n"),
+        ("twice", "-> again/"),
     ];
     assert_eq!(rules(&project.run()), pairs(&want));
-    let names = ["d/AGENTS.md", "d/no.md", "e/CLAUDE.md", "f/AGENTS.md"];
+    let names = [
+        "d/AGENTS.md",
+        "d/no.md",
+        "e/CLAUDE.md",
+        "f/AGENTS.md",
+        "gone",
+        "loop",
+        "out",
+        "up",
+        "via.md",
+    ];
     assert_eq!(skipped(&said), names, "{said}");
+    let top = project.run().join("approved-rules");
+    assert_eq!(read(&top.join("g/pages/rules.md")), "shared\n");
+    assert_eq!(read(&top.join("h/deep/page.txt")), "deep\n");
+    assert_eq!(read(&top.join("twice/page.txt")), "deep\n");
+    assert_eq!(read(&top.join("root/docs/own/rules.md")), "shared\n");
+}
+
+/// Files of a commit that are there on each disk.
+const KEPT: [(&str, &str); 7] = [
+    ("DATA/x.txt", "large\n"),
+    ("LIST", "large\n"),
+    ("PAGE.txt", "large\n"),
+    ("docs/z.txt", "small\n"),
+    ("text.txt", "small\n"),
+    ("É.md", "large\n"),
+    ("\u{3ac}.txt", "one character\n"),
+];
+
+/// More paths of that commit. Each one differs from a path of [`KEPT`] only
+/// in the size of its letters. In the last one, the letter and its accent are
+/// two characters, not one. Each row has the path, its git mode, its text in
+/// git and its text from [`rules`]. The mode 120000 is a symbolic link.
+const LOST: [(&str, &str, &str, &str); 7] = [
+    ("Docs", "120000", "DATA", "-> DATA"),
+    ("TEXT.txt", "120000", "LIST", "large\n"),
+    ("data", "100644", "small\n", "small\n"),
+    ("list/y.txt", "100644", "small\n", "small\n"),
+    ("page.txt", "100644", "small\n", "small\n"),
+    ("é.md", "100644", "small\n", "small\n"),
+    ("\u{3b1}\u{301}.txt", "100644", "small\n", "small\n"),
+];
+
+/// A usual Mac disk has one path for `PAGE.txt` and `page.txt`. Then one of
+/// the two files is there, the other one gives a line, and the step is good.
+/// On a different disk, each file is there.
+#[test]
+fn two_names_with_one_path_on_the_disk_give_one_file_and_a_line() {
+    let project = Project::with(&KEPT);
+    let dir = &project.dir;
+    let blob = project.base.join("blob");
+    let file = blob.display().to_string();
+    // With the usual setting of a Mac, git makes one character of a letter and
+    // its accent.
+    git(dir, &["config", "core.precomposeunicode", "false"]);
+    // Such a path goes only into the index, because the disk can refuse it.
+    for (path, mode, text, _) in LOST {
+        fs::write(&blob, text).unwrap();
+        let id = git(dir, &["hash-object", "-w", "--no-filters", &file]);
+        let entry = format!("{mode},{id},{path}");
+        git(dir, &["update-index", "--add", "--cacheinfo", &entry]);
+    }
+    git(dir, &["commit", "--quiet", "-m", "more names"]);
+    let mut want = KEPT.to_vec();
+    let mut lines = Vec::new();
+    for (path, _, _, text) in LOST {
+        // The project folder has only the files of `KEPT`. So this first part
+        // is there only on a disk with one path for the two names.
+        let first = path.split('/').next().unwrap();
+        if dir.join(first).exists() {
+            lines.push(path);
+        } else {
+            want.push((path, text));
+        }
+    }
+    let said = project.good("copy");
+    assert_eq!(skipped(&said), lines, "{said}");
+    assert_eq!(rules(&project.run()), pairs(&want), "{said}");
+}
+
+/// The pages that a rules file names through the link `rules`.
+const LINKED: [(&str, &str); 2] = [("page.md", "a rule\n"), ("style.txt", "a style\n")];
+
+/// This is a wall. A builder changes the link in the work copy to its own
+/// folder. The same path in `approved-rules` gives the approved pages.
+#[test]
+fn a_changed_folder_link_of_a_worker_does_not_change_the_approved_page() {
+    let project = Project::new(|dir| {
+        put(dir, &[("AGENTS.md", "root\n")]);
+        put(&dir.join("docs"), &LINKED);
+        put_links(dir, &[("rules", "docs")]);
+    });
+    project.copy();
+    let work = project.work();
+    fs::remove_file(work.join("rules")).unwrap();
+    for (name, _) in LINKED {
+        put(&work.join("mine"), &[(name, "of the worker\n")]);
+    }
+    put_links(&work, &[("rules", "mine")]);
+    commit(&work);
+    let top = project.run().join("approved-rules/rules");
+    let check = |step: &str| {
+        for (name, text) in LINKED {
+            let mine = read(&work.join("rules").join(name));
+            assert_eq!(mine, "of the worker\n", "{step}, {name}");
+            assert_eq!(read(&top.join(name)), text, "{step}, {name}");
+        }
+    };
+    check("copy");
+    project.good("take_master");
+    check("take_master");
 }
 
 // ---------------------------------------------------------------------
@@ -421,6 +746,7 @@ fn a_change_of_a_worker_does_not_change_the_approved_files() {
         ("AGENTS.md", "root\n"),
         ("api/CLAUDE.md", "api\n"),
         ("docs/rules.md", "a rule\n"),
+        ("docs/style.txt", "a style\n"),
     ];
     let project = Project::with(&files);
     project.copy();
@@ -429,7 +755,9 @@ fn a_change_of_a_worker_does_not_change_the_approved_files() {
         ("AGENTS.md", "of the worker\n"),
         ("api/CLAUDE.md", "of the worker\n"),
         ("docs/new.md", "of the worker\n"),
+        ("docs/new.txt", "of the worker\n"),
         ("docs/rules.md", "of the worker\n"),
+        ("docs/style.txt", "of the worker\n"),
         ("new/AGENTS.md", "of the worker\n"),
     ];
     put(&work, &mine);
@@ -461,13 +789,15 @@ fn a_git_replace_of_a_worker_does_not_change_the_approved_files() {
     }
 }
 
-/// The new commit changes one page and removes one page.
+/// The new commit changes two pages and removes two pages.
 #[test]
 fn take_master_writes_the_files_of_the_new_default_branch() {
     let files = [
         ("AGENTS.md", "root\n"),
         ("docs/first.md", "first\n"),
+        ("docs/first.txt", "first\n"),
         ("docs/rules.md", "a rule\n"),
+        ("docs/style.txt", "a style\n"),
         ("web/CLAUDE.md", "web\n"),
     ];
     let project = Project::with(&files);
@@ -476,8 +806,10 @@ fn take_master_writes_the_files_of_the_new_default_branch() {
         ("AGENTS.md", "root 2\n"),
         ("api/AGENTS.md", "api\n"),
         ("docs/rules.md", "a rule 2\n"),
+        ("docs/style.txt", "a style 2\n"),
     ];
-    project.push(&new, &["docs/first.md", "web/CLAUDE.md"]);
+    let gone = ["docs/first.md", "docs/first.txt", "web/CLAUDE.md"];
+    project.push(&new, &gone);
     project.good("take_master");
     assert_eq!(rules(&project.run()), pairs(&new));
 }
@@ -512,12 +844,14 @@ fn copy_goal_writes_the_files_for_the_workers_of_a_goal() {
     world.commit("master", "AGENTS.md", "root\n");
     world.commit("master", "api/CLAUDE.md", "api\n");
     world.commit("master", "docs/rules.md", "a rule\n");
+    world.commit("master", "docs/style.txt", "a style\n");
     git(&world.project, &["pull", "--quiet", "origin", "master"]);
     world.step("copy_goal", GOAL).unwrap();
     let want = [
         ("AGENTS.md", "root\n"),
         ("api/CLAUDE.md", "api\n"),
         ("docs/rules.md", "a rule\n"),
+        ("docs/style.txt", "a style\n"),
     ];
     assert_eq!(rules(&world.run(GOAL)), pairs(&want));
 }
@@ -526,21 +860,23 @@ fn copy_goal_writes_the_files_for_the_workers_of_a_goal() {
 // A task run of a goal
 // ---------------------------------------------------------------------
 
-/// The rules files and the page with the approval of the person.
-const APPROVED: [(&str, &str); 4] = [
+/// The rules files and the pages with the approval of the person.
+const APPROVED: [(&str, &str); 5] = [
     ("AGENTS.md", "root\n"),
     ("api/CLAUDE.md", "api\n"),
     ("docs/rules/safety.md", "safety\n"),
+    ("docs/style.txt", "style\n"),
     ("web/AGENTS.md", "web\n"),
 ];
 
 /// The rules files and the pages that an earlier task of the goal wrote. The
 /// person did not see them.
-const EARLIER: [(&str, &str); 5] = [
+const EARLIER: [(&str, &str); 6] = [
     ("AGENTS.md", "of task 1\n"),
     ("docs/CLAUDE.md", "of task 1\n"),
     ("docs/rules/new.md", "of task 1\n"),
     ("docs/rules/safety.md", "of task 1\n"),
+    ("docs/style.txt", "of task 1\n"),
     ("new/AGENTS.md", "of task 1\n"),
 ];
 
@@ -612,7 +948,7 @@ fn copy_gives_a_task_of_a_goal_only_approved_rules() {
         let what = format!("{name}, {} files", files.len());
         assert_eq!(rules(&world.run(TASK)), pairs(files), "{what}");
         // The work copy has the work of the earlier task.
-        for file in ["AGENTS.md", "docs/rules/safety.md"] {
+        for file in ["AGENTS.md", "docs/rules/safety.md", "docs/style.txt"] {
             let text = fs::read_to_string(work.join(file)).unwrap();
             assert_eq!(text, "of task 1\n", "{what}, {file}");
         }
@@ -648,6 +984,7 @@ fn take_master_gives_a_task_of_a_goal_the_new_approved_rules() {
         ("AGENTS.md", "root 2\n"),
         ("db/CLAUDE.md", "db\n"),
         ("docs/rules/safety.md", "safety 2\n"),
+        ("docs/style.txt", "style 2\n"),
     ];
     world.change("master", |copy| swap(copy, &APPROVED, &new));
     world.step("take_master", TASK).unwrap();
@@ -727,6 +1064,7 @@ fn a_goal_with_no_default_branch_stops_before_the_merge() {
         assert!(line.contains(word), "{word}: {line}");
     }
     assert!(line.chars().count() <= LINE, "{line}");
+    assert!(!error.contains("trial branch"), "{error}");
     assert_eq!(head(&work), before, "a merge");
     assert_eq!(rules(&world.run(TASK)), pairs(&APPROVED));
 }
@@ -790,69 +1128,153 @@ fn the_next_step_of_the_error_works_in_a_clone_of_one_branch() {
 /// Each step that makes a new work copy. `true`: in a task run of a goal.
 const COPIES: [(&str, bool); 3] = [("copy", false), ("copy", true), ("copy_goal", false)];
 
-/// A rules file and a page. An error for one of them is an error of the step.
-const KINDS: [&str; 2] = ["AGENTS.md", "docs/page.md"];
+/// The plain files of a project for the tests of an error.
+const KINDS: [(&str, &str); 4] = [
+    ("AGENTS.md", "root\n"),
+    ("CLAUDE.md", "more\n"),
+    ("docs/page.md", "a page\n"),
+    ("docs/style.txt", "a style\n"),
+];
 
-/// A project with one file, before a step of [`COPIES`].
-fn before_copy(file: &str, in_goal: bool) -> Project {
-    let project = Project::with(&[(file, "root\n")]);
+/// A project with the files of [`KINDS`], a link to a file and a link to a
+/// folder.
+fn before_copy(in_goal: bool) -> Project {
+    let project = Project::new(|dir| {
+        put(dir, &KINDS);
+        put_links(dir, &[("page.md", "docs/page.md"), ("rules", "docs")]);
+    });
     if in_goal {
         project.put_into_goal();
     }
     project
 }
 
+/// The full folder of such a project. The file `docs/style.txt` has `style`.
+fn full_rules(style: &str) -> Vec<(String, String)> {
+    let mut files = KINDS.to_vec();
+    files[3].1 = style;
+    files.extend([("page.md", "a page\n"), ("rules", "-> docs")]);
+    pairs(&files)
+}
+
+/// Each `git` call of a step gives an error one time. In the second pass, the
+/// run folder refuses each new file from that call on. A bad result leaves no
+/// folder, and a good result has the full folder.
 #[test]
-fn a_git_error_at_each_copy_is_bad_and_makes_no_folder() {
+fn an_error_at_each_git_call_of_a_copy_gives_no_partial_folder() {
+    let want = full_rules("a style\n");
     for (name, in_goal) in COPIES {
-        for file in KINDS {
-            // With no error, the same step is good.
-            let project = before_copy(file, in_goal);
-            project.good(name);
-            let want = pairs(&[(file, "root\n")]);
-            assert_eq!(rules(&project.run()), want, "{name}, {in_goal}");
-            for call in ["ls-tree", "cat-file"] {
-                let project = before_copy(file, in_goal);
-                let out = project.start(name, call);
-                let what = format!("{name}, {in_goal}, {file}, {call}");
-                assert!(!out.status.success(), "{what}: {out:?}");
-                let folder = project.run().join("approved-rules");
-                assert!(!folder.exists(), "{what}: a folder with no full list");
+        let project = before_copy(in_goal);
+        let run = project.run();
+        project.good(name);
+        assert_eq!(rules(&run), want, "{name}, {in_goal}");
+        assert!(!read(&run.join(FULL)).is_empty(), "{name}, {in_goal}");
+        let calls = project.calls();
+        for kind in ["", CLOSE] {
+            let mut stops = 0;
+            for n in 1..=calls {
+                project.empty();
+                let out = project.start(name, &format!("{kind}{n}"));
+                set_mode(&run, 0o755);
+                let good = out.status.success();
+                let what = format!("{name}, {in_goal}, {kind}{n}: {out:?}");
+                let has_folder = run.join("approved-rules").exists();
+                assert_eq!(has_folder, good, "{what}");
+                assert_eq!(run.join(FULL).exists(), good, "{what}");
+                if good {
+                    assert_eq!(rules(&run), want, "{what}");
+                } else {
+                    stops += 1;
+                }
             }
+            assert!(stops > 0, "{name}, {in_goal}: no error with {kind:?}");
         }
     }
 }
 
+/// The exit status 1 starts a builder, who cannot repair such an error. With
+/// no new folder, the step also merges nothing and writes no file [`FULL`].
 #[test]
-fn a_write_error_at_each_copy_is_bad_and_makes_no_folder() {
-    for (name, in_goal) in COPIES {
-        let project = before_copy("AGENTS.md", in_goal);
-        let run = project.run();
-        // This file is there before, so only the new folder gets the error.
-        put(&run, &[("lessons.before.md", "")]);
-        let out = project.start(name, CLOSE);
-        set_mode(&run, 0o755);
-        assert!(!out.status.success(), "{name}, {in_goal}: {out:?}");
-        let folder = run.join("approved-rules");
-        assert!(!folder.exists(), "{name}, {in_goal}: a folder");
+fn an_error_at_each_git_call_of_take_master_keeps_the_folder_or_makes_it_new() {
+    let project = before_copy(false);
+    project.copy();
+    let (run, work) = (project.run(), project.work());
+    let before = head(&work);
+    project.push(&[("docs/style.txt", "a style 2\n")], &[]);
+    project.good("take_master");
+    let calls = project.calls();
+    let first = full_rules("a style\n");
+    let new = full_rules("a style 2\n");
+    assert_eq!(rules(&run), new);
+    let page = run.join("approved-rules/docs/style.txt");
+    let mut stops = 0;
+    for n in 1..=calls {
+        // The run is again at the moment before the step.
+        git(&work, &["reset", "--quiet", "--hard", &before]);
+        fs::remove_file(&page).unwrap();
+        fs::write(&page, "a style\n").unwrap();
+        if run.join(FULL).exists() {
+            fs::remove_file(run.join(FULL)).unwrap();
+        }
+        let out = project.start("take_master", &n.to_string());
+        let found = rules(&run);
+        let what = format!("call {n}: {out:?}");
+        assert_eq!(run.join(FULL).exists(), found == new, "{what}");
+        if found == new {
+            continue;
+        }
+        assert_eq!(found, first, "{what}");
+        assert_eq!(out.status.code(), Some(2), "{what}");
+        assert_eq!(head(&work), before, "{what}: a merge");
+        stops += 1;
     }
+    assert!(stops > 0, "no error before the new folder");
 }
 
-/// The exit status 1 starts a builder, who cannot repair such an error.
+/// An error can leave files of its start in the run folder. Before the next
+/// start, a new commit can remove a page and a link. They are then not there.
 #[test]
-fn a_git_error_at_take_master_stops_the_run_before_the_merge() {
-    for call in ["ls-tree", "cat-file"] {
-        for file in KINDS {
-            let files = [(file, "root\n")];
-            let project = Project::with(&files);
-            project.copy();
-            let before = head(&project.work());
-            project.push(&[(file, "root 2\n")], &[]);
-            let out = project.start("take_master", call);
-            let what = format!("{call}, {file}");
-            assert_eq!(out.status.code(), Some(2), "{what}: {out:?}");
-            assert_eq!(head(&project.work()), before, "{what}: a merge");
-            assert_eq!(rules(&project.run()), pairs(&files), "{what}");
+fn a_start_after_an_error_has_only_the_files_of_its_commit() {
+    let page = ("page.md", "a page\n");
+    let want = pairs(&[KINDS[0], KINDS[1], KINDS[2], page]);
+    for name in ["copy", "take_master"] {
+        let project = before_copy(false);
+        project.copy();
+        let (dir, run, work) = (&project.dir, project.run(), project.work());
+        let origin = project.base.join("origin.git");
+        let old = head(dir);
+        project.push(&[], &["docs/style.txt", "rules"]);
+        git(dir, &["fetch", "--quiet", "origin"]);
+        let new = git(dir, &["rev-parse", "origin/master"]);
+        // Puts the project and its `origin` at a commit. The work copy is
+        // again as before the step.
+        let go_to = |id: &str| {
+            git(dir, &["reset", "--quiet", "--hard", id]);
+            git(&origin, &["update-ref", "refs/heads/master", id]);
+            if name == "take_master" {
+                git(&work, &["reset", "--quiet", "--hard", &old]);
+            } else if work.exists() {
+                fs::remove_dir_all(&work).unwrap();
+            }
+        };
+        go_to(&old);
+        project.good(name);
+        assert_eq!(rules(&run), full_rules("a style\n"), "{name}");
+        let calls = project.calls();
+        for kind in ["", CLOSE] {
+            let mut stops = 0;
+            for n in 1..=calls {
+                go_to(&old);
+                let out = project.start(name, &format!("{kind}{n}"));
+                set_mode(&run, 0o755);
+                if !out.status.success() {
+                    stops += 1;
+                }
+                go_to(&new);
+                project.good(name);
+                assert_eq!(rules(&run), want, "{name}, {kind}{n}: {out:?}");
+            }
+            assert!(stops > 0, "{name}: no error with {kind:?}");
         }
     }
 }
@@ -878,4 +1300,76 @@ fn a_write_error_at_take_master_stops_the_run_before_the_merge() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(head(&project.work()), before, "a merge");
     assert_eq!(rules(&project.run()), pairs(&files));
+}
+
+// ---------------------------------------------------------------------
+// A run of an earlier version, and the end of a run
+// ---------------------------------------------------------------------
+
+/// An earlier version wrote only some files and no file [`FULL`]. The step
+/// `take_master` makes the folder of such a run full.
+#[test]
+fn take_master_makes_the_folder_of_an_earlier_version_full() {
+    let files = [
+        ("AGENTS.md", "root\n"),
+        ("docs/page.md", "a page\n"),
+        ("docs/style.txt", "a style\n"),
+    ];
+    let project = Project::with(&files);
+    project.copy();
+    let run = project.run();
+    fs::remove_file(run.join(FULL)).unwrap();
+    fs::remove_dir_all(run.join("approved-rules/docs")).unwrap();
+    project.good("take_master");
+    assert_eq!(rules(&run), pairs(&files));
+    assert!(!read(&run.join(FULL)).is_empty(), "an empty file");
+}
+
+/// The folder is as large as the project, so it goes away with the two copies
+/// of the run. A second start after that is good.
+#[test]
+fn clean_up_removes_the_folder_of_the_approved_rules() {
+    let project = before_copy(false);
+    project.good("copy");
+    let run = project.run();
+    let docs = run.join("approved-rules/docs");
+    set_mode(&docs, 0o555);
+    let out = project.start("clean_up", "");
+    set_mode(&docs, 0o755);
+    assert!(!out.status.success(), "a hidden error: {out:?}");
+    // No part of a folder stays with the file that calls it full.
+    assert!(!run.join(FULL).exists(), "{FULL} is there");
+    for _ in 0..2 {
+        project.good("clean_up");
+        for name in ["approved-rules", FULL, "work"] {
+            assert!(!run.join(name).exists(), "{name} is there");
+        }
+    }
+    assert!(run.join("state.json").exists(), "the notebook is gone");
+    let page = project.dir.join("docs/page.md");
+    assert_eq!(read(&page), "a page\n", "a file of the project");
+}
+
+/// The run of a goal also has such a folder, from its step `copy_goal`. The
+/// step `clean_goal` removes it after the merge of the goal.
+#[test]
+fn clean_goal_removes_the_folder_of_the_approved_rules() {
+    let world = World::new();
+    world.commit("master", "docs/page.md", "a page\n");
+    git(&world.project, &["pull", "--quiet", "origin", "master"]);
+    world.step("copy_goal", GOAL).unwrap();
+    let run = world.run(GOAL);
+    let docs = run.join("approved-rules/docs");
+    set_mode(&docs, 0o555);
+    let out = world.step("clean_goal", GOAL);
+    set_mode(&docs, 0o755);
+    assert!(out.is_err(), "a hidden error: {out:?}");
+    assert!(!run.join(FULL).exists(), "{FULL} is there");
+    for _ in 0..2 {
+        world.step("clean_goal", GOAL).unwrap();
+        for name in ["approved-rules", FULL, "work"] {
+            assert!(!run.join(name).exists(), "{name} is there");
+        }
+    }
+    assert!(run.join("state.json").exists(), "the notebook is gone");
 }
