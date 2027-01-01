@@ -1,18 +1,20 @@
-//! Tests of the push of the approved tests and of the checked commit. The
-//! commands of the default sheet run with actual git folders. The tests of
+//! Tests of the push of the approved tests and of the checked commit. Also
+//! of the look for passwords and keys before a push. The commands of the
+//! default sheet run with actual git folders. The tests of
 //! the merge use the helper `Flow` of `merge_head.rs`. No worker and no
 //! network.
 
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+use crate::conductor::{self, GOAL, TRIAL};
 use crate::merge_head::Flow;
 
 use codeumbrella::graph::Graph;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -218,9 +220,10 @@ impl World {
         put(&self.run().join("papers/tests"), rel, body);
     }
 
-    /// Runs the commands of a step as the supervisor does. An error text
-    /// starts with the name of the step.
-    fn step(&self, name: &str) -> Result<(), String> {
+    /// Runs the commands of a step as the supervisor does, up to the first
+    /// bad one. Gives the output of the last command.
+    fn output(&self, name: &str) -> Output {
+        let mut last = None;
         for words in &self.graph.step(name).unwrap().run {
             let words = words.iter().map(|w| w.replace("{run}", "run-1"));
             let words: Vec<String> = words.collect();
@@ -229,12 +232,24 @@ impl World {
             command.env("GIT_CONFIG_GLOBAL", "/dev/null");
             command.env("GIT_CONFIG_SYSTEM", "/dev/null");
             let out = command.output().unwrap();
-            if !out.status.success() {
-                let error = String::from_utf8_lossy(&out.stderr);
-                return Err(format!("{name}: {error}"));
+            let good = out.status.success();
+            last = Some(out);
+            if !good {
+                break;
             }
         }
-        Ok(())
+        last.expect("a step with a command")
+    }
+
+    /// Runs the commands of a step. An error text starts with the name of the
+    /// step.
+    fn step(&self, name: &str) -> Result<(), String> {
+        let out = self.output(name);
+        if out.status.success() {
+            return Ok(());
+        }
+        let error = String::from_utf8_lossy(&out.stderr);
+        Err(format!("{name}: {error}"))
     }
 
     /// Runs a step that must be good.
@@ -675,4 +690,512 @@ fn a_false_merge_base_of_a_worker_does_not_change_the_record() {
         let last = record.unwrap().lines().last().unwrap().to_owned();
         assert_eq!(last, format!("changed approved tests: {MAIN}"), "{file}");
     }
+}
+
+// ---------------------------------------------------------------------
+// The look for passwords and keys
+// ---------------------------------------------------------------------
+
+/// The command of the person, from the project folder.
+const COMMAND: &str = ".codeumbrella/find-keys";
+
+/// The value that the simulated command finds. It is no actual password.
+const VALUE: &str = "FAKE-VALUE-31415";
+
+/// A simulated command of the person. It keeps its words in a file, and the
+/// folder of its start in a second file. It finds the change of a merge commit
+/// only if its words make `git log` show that change. It always writes the
+/// value to stderr, which no step can show or keep.
+const FINDER: &str = r#"#!/bin/sh
+echo "$1 $2" >> "$0.seen"
+pwd -P >> "$0.place"
+echo "a look for FAKE-VALUE-31415" >&2
+git -C "$1" log -p $2 > /dev/null || exit 1
+git -C "$1" log -p -U0 --no-color --format= $2 | awk '
+  /^\+\+\+ b\// { file = substr($0, 7); next }
+  /^@@ / { split($3, part, ","); line = substr(part[1], 2); next }
+  /^\+/ {
+    if ($0 ~ /FAKE-VALUE/) { print line, "test-rule", file; bad = 1 }
+    line++
+  }
+  END { exit (bad ? 3 : 0) }'
+"#;
+
+/// A version script that writes the value into a version file.
+const VERSION_SCRIPT: &str = r#"cd "$1" || exit 1
+echo FAKE-VALUE-31415 > version.txt
+git add version.txt
+git diff --cached --quiet ||
+  git -c user.name=t -c user.email=t@t commit --quiet -m Version
+"#;
+
+/// Writes the command of the person into a project.
+fn put_command(project: &Path, text: &str) {
+    put(project, COMMAND, text);
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(project.join(COMMAND), mode).unwrap();
+}
+
+/// The two outputs of a command. They must not have the value.
+fn shown(out: &Output) -> String {
+    let one = String::from_utf8_lossy(&out.stdout);
+    let two = String::from_utf8_lossy(&out.stderr);
+    let text = format!("{one}{two}");
+    assert!(!text.contains(VALUE), "the value is in: {text}");
+    text
+}
+
+/// The error of a command. The supervisor shows only stderr after an error, so
+/// a text in stdout does not count.
+fn error_of(out: &Output) -> String {
+    shown(out);
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// The folders of a run folder that can have the value: the work copy and the
+/// two copies of `join_master`.
+const COPIES: [&str; 3] = ["work", "clean/joined", "clean/versions"];
+
+/// No file of a run folder has the value as plain text. The folders of
+/// [`COPIES`] and the objects of git do not count.
+fn no_value_below(run: &Path) {
+    let value = VALUE.as_bytes();
+    let mut todo = vec![run.to_path_buf()];
+    while let Some(folder) = todo.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let entry = entry.unwrap();
+            let (path, name) = (entry.path(), entry.file_name());
+            let kind = entry.file_type().unwrap();
+            let copy = COPIES.iter().any(|c| path == run.join(c));
+            if kind.is_dir() && !copy && name != "objects" {
+                todo.push(path);
+            } else if kind.is_file() {
+                let bytes = fs::read(&path).unwrap();
+                let found = bytes.windows(value.len()).any(|w| w == value);
+                assert!(!found, "the value is in {}", path.display());
+            }
+        }
+    }
+}
+
+/// The simulated command started in the project folder, and each look was in
+/// the folder `clean`.
+fn looked_only_in(project: &Path, clean: &Path) {
+    let place = project.join(format!("{COMMAND}.place"));
+    let place = fs::read_to_string(place).expect("no start of the command");
+    let top = fs::canonicalize(project).unwrap();
+    for line in place.lines() {
+        assert_eq!(Path::new(line), top, "a start in a different folder");
+    }
+    let seen = project.join(format!("{COMMAND}.seen"));
+    let seen = fs::read_to_string(seen).expect("the command did not start");
+    let clean = fs::canonicalize(clean).unwrap();
+    for line in seen.lines() {
+        let folder = line.split(' ').next().unwrap();
+        let folder = fs::canonicalize(project.join(folder));
+        assert_eq!(folder.unwrap(), clean, "{line}");
+    }
+}
+
+impl World {
+    /// A world after a yes, in a project with the simulated command.
+    fn with_finder() -> Self {
+        let world = Self::with(&[(TEST, "one\n")]);
+        put_command(&world.project(), FINDER);
+        world
+    }
+
+    /// The builder commits this text of a file. Gives the commit.
+    fn build(&self, rel: &str, body: &str) -> String {
+        put(&self.work(), rel, body);
+        commit(&self.work(), &format!("change {rel}"))
+    }
+
+    fn head(&self) -> String {
+        git(&self.work(), &["rev-parse", "HEAD"])
+    }
+
+    /// Runs the steps before `push`, which are good, and then `push`.
+    fn push(&self) -> Output {
+        self.good("size_check");
+        self.good("no_locked_files");
+        self.output("push")
+    }
+
+    /// The run stops at `push`, and nothing goes to GitHub. No branch and no
+    /// record changes. Gives the error.
+    fn stops(&self, kind: &str) -> String {
+        let (tip, head) = (self.tip(), self.head());
+        let record = self.run().join("pushed");
+        let pushed = fs::read_to_string(&record).ok();
+        let out = self.push();
+        let error = error_of(&out);
+        assert!(!out.status.success(), "{kind}: a good push");
+        for want in [COMMAND, "codeumbrella resume run-1"] {
+            assert!(error.contains(want), "{kind}: no {want}: {error}");
+        }
+        assert_eq!(self.tip(), tip, "{kind}: {error}");
+        assert_eq!(fs::read_to_string(&record).ok(), pushed, "{kind}");
+        no_value_below(&self.run());
+        let clean = self.run().join("clean");
+        assert_eq!(self.head(), head, "{kind}");
+        assert_eq!(git(&clean, &["rev-parse", HEADS]), head, "{kind}");
+        let tested = fs::read_to_string(self.run().join("tested"));
+        assert_eq!(tested.unwrap().trim(), head, "{kind}");
+        error
+    }
+}
+
+/// The project did not give a command, so the push is the one of before.
+#[test]
+fn with_no_command_the_push_is_as_before_and_tells_it() {
+    let w = World::with(&[(TEST, "one\n")]);
+    let head = w.build("src.txt", &format!("{VALUE}\n"));
+    let out = w.push();
+    assert!(out.status.success(), "{}", shown(&out));
+    assert_eq!(w.tip(), head);
+    // Only stdout gets into the log after a good step.
+    let text = String::from_utf8_lossy(&out.stdout);
+    let lines = text.lines().filter(|l| l.contains(COMMAND));
+    assert_eq!(lines.count(), 1, "{text}");
+}
+
+/// The command gets a copy with no files of a worker. Its second word selects
+/// only the commits of the run.
+#[test]
+fn work_with_no_key_goes_to_github_after_the_look() {
+    let w = World::with_finder();
+    w.build("src.txt", "one\n");
+    let head = w.build("src.txt", "two\n");
+    w.sent();
+    assert_eq!(w.tip(), head);
+    let seen = w.project().join(format!("{COMMAND}.seen"));
+    let seen = fs::read_to_string(seen).expect("the command did not start");
+    let mut words = seen.lines().next().unwrap().split(' ');
+    let copy = w.project().join(words.next().unwrap());
+    let clean = w.run().join("clean");
+    assert_eq!(fs::canonicalize(copy).unwrap(), clean);
+    looked_only_in(&w.project(), &clean);
+    no_value_below(&w.run());
+    let mut args = vec!["log", "--format=%H"];
+    args.extend(words);
+    args.push("-s");
+    let sorted = |text: String| {
+        let mut lines: Vec<_> = text.lines().map(str::to_owned).collect();
+        lines.sort();
+        lines
+    };
+    let looked = sorted(git(&clean, &args));
+    let own = git(&w.work(), &["rev-list", "origin/master..HEAD"]);
+    assert_eq!(looked, sorted(own));
+}
+
+/// The key can be in the files of today, or only in an earlier commit. Before
+/// a second push, the branch on GitHub stays at its commit.
+#[test]
+fn a_key_stops_the_run_before_the_push() {
+    let kinds = ["today", "earlier", "removed file", "second push"];
+    for kind in kinds {
+        let w = World::with_finder();
+        if kind == "second push" {
+            w.build("other.txt", "one\n");
+            w.sent();
+        }
+        w.build("src.txt", &format!("a\nb\nword = {VALUE}\n"));
+        match kind {
+            "earlier" => {
+                w.build("src.txt", "a\nb\n");
+            }
+            "removed file" => {
+                fs::remove_file(w.work().join("src.txt")).unwrap();
+                commit(&w.work(), "remove the file");
+            }
+            _ => {}
+        }
+        let error = w.stops(kind);
+        let result = error.find("src.txt:3 test-rule");
+        let result = result.unwrap_or_else(|| panic!("{kind}: {error}"));
+        // `status` shows only the start of an error.
+        for next in ["resume", "requeue"] {
+            let next = format!("codeumbrella {next} run-1");
+            let first = error[..result].contains(&next);
+            assert!(first, "{kind}: no {next} before the result: {error}");
+        }
+    }
+}
+
+/// The name of a rule has 64 characters at the maximum, and the name of a file
+/// can have a space. A `b/` before the name stays, because the person writes
+/// that name into the accepted results.
+#[test]
+fn the_error_shows_the_file_the_line_and_the_rule_of_each_result() {
+    let w = World::with_finder();
+    w.build("src.txt", "one\n");
+    w.build("two words.txt", "one\n");
+    let long = "r".repeat(64);
+    let second = format!("2 {long} src.txt");
+    let output = [
+        "1 test-rule src.txt",
+        "7 test-rule b/src.txt",
+        &second,
+        "3 test-rule two words.txt",
+    ];
+    let output = output.map(|l| format!("echo '{l}'\n")).concat();
+    put_command(&w.project(), &format!("#!/bin/sh\n{output}exit 3\n"));
+    let error = w.stops("four results");
+    let results = [
+        "src.txt:1 test-rule".to_owned(),
+        "b/src.txt:7 test-rule".to_owned(),
+        format!("src.txt:2 {long}"),
+        "two words.txt:3 test-rule".to_owned(),
+    ];
+    for want in results {
+        assert!(error.contains(&want), "no {want}: {error}");
+    }
+}
+
+/// The person accepts an example value. Then `resume` starts `push` again, and
+/// the same commit goes to GitHub.
+#[test]
+fn an_accepted_value_goes_to_github_after_resume() {
+    let w = World::with_finder();
+    let head = w.build("src.txt", &format!("{VALUE}\n"));
+    w.stops("an example value");
+    // The command of the person does not give an accepted value.
+    put_command(&w.project(), "#!/bin/sh\nexit 0\n");
+    let out = w.output("push");
+    let text = shown(&out);
+    assert!(out.status.success(), "{text}");
+    assert_eq!(w.tip(), head);
+    // This push had a look, so it does not tell that no look ran.
+    assert!(!text.contains(COMMAND), "{text}");
+}
+
+/// The project folder has a local commit with the value, and the run starts
+/// there. GitHub does not have that commit.
+#[test]
+fn a_key_in_a_local_commit_of_the_project_does_not_go_to_github() {
+    let w = World::new();
+    let (project, work) = (w.project(), w.work());
+    put(&project, "local.txt", &format!("{VALUE}\n"));
+    git(&project, &["add", "local.txt"]);
+    git(&project, &["commit", "--quiet", "-m", "local"]);
+    git(&work, &["pull", "--quiet", "--ff-only"]);
+    w.paper(TEST, "one\n");
+    w.yes();
+    put_command(&project, FINDER);
+    w.build("local.txt", "no value\n");
+    let error = w.stops("a local commit");
+    assert!(error.contains("local.txt:1 test-rule"), "{error}");
+}
+
+/// A push with no command sent the value. Then a person removed the branch on
+/// GitHub, but the folder `clean` has its name from before.
+#[test]
+fn a_removed_branch_on_github_hides_no_commit_from_the_look() {
+    let w = World::with(&[(TEST, "one\n")]);
+    w.build("src.txt", &format!("{VALUE}\n"));
+    w.build("src.txt", "no value\n");
+    w.sent();
+    git(&w.server(), &["update-ref", "-d", HEADS]);
+    put_command(&w.project(), FINDER);
+    w.build("more.txt", "more\n");
+    let error = w.stops("a removed branch");
+    assert!(error.contains("src.txt:1 test-rule"), "{error}");
+}
+
+/// Master on GitHub has the value, for example in a test. The look selects no
+/// commit of master, also after its merge into the run branch.
+#[test]
+fn a_key_in_the_merged_master_is_no_result_of_the_run() {
+    let w = World::with_finder();
+    w.build("src.txt", "one\n");
+    w.other_run("far.txt", &format!("{VALUE}\n"));
+    w.good("take_master");
+    w.sent();
+    looked_only_in(&w.project(), &w.run().join("clean"));
+}
+
+/// The builder writes the key into the correction of a `conflict`, or into a
+/// new file of the merge commit. No other commit changes that new file.
+#[test]
+fn a_key_that_only_a_merge_commit_adds_does_not_go_to_github() {
+    for file in ["a.txt", "only.txt"] {
+        let w = World::with_finder();
+        w.build("a.txt", "mine\n");
+        w.other_run("a.txt", "far\n");
+        w.step("take_master").expect_err("a merge with no conflict");
+        put(&w.work(), "a.txt", "mine\nfar\n");
+        w.build(file, &format!("{VALUE}\n"));
+        let error = w.stops(file);
+        let want = format!("{file}:1 test-rule");
+        assert!(error.contains(&want), "no {want}: {error}");
+    }
+}
+
+/// Git shows no change of a merge commit with three parents. So the look
+/// cannot tell that such a commit has no key.
+#[test]
+fn a_merge_of_three_parents_stops_the_run() {
+    let w = World::with_finder();
+    let work = w.work();
+    let side = |name: &str| {
+        let words = ["commit-tree", "-m", name, "HEAD^{tree}", "-p", "HEAD"];
+        git(&work, &words)
+    };
+    let (one, two) = (side("one"), side("two"));
+    put(&work, "src.txt", &format!("{VALUE}\n"));
+    git(&work, &["add", "-A"]);
+    let tree = git(&work, &["write-tree"]);
+    let mut words = vec!["commit-tree", "-m", "all", &tree];
+    words.extend(["-p", "HEAD", "-p", &one, "-p", &two]);
+    let all = git(&work, &words);
+    git(&work, &["reset", "--quiet", "--hard", &all]);
+    w.stops("three parents");
+}
+
+/// The text of the command does not show, because it can have the value.
+#[test]
+fn a_fault_of_the_command_stops_the_run_and_shows_no_output() {
+    let w = World::with_finder();
+    w.build("src.txt", "one\n");
+    let faults = [
+        format!("echo {VALUE}; echo {VALUE} >&2; exit 1"),
+        "exit 2".to_owned(),
+        "exit 127".to_owned(),
+        "kill -9 $$".to_owned(),
+        // A result with no line, or with a line that is not a result.
+        "exit 3".to_owned(),
+        format!("echo {VALUE}; exit 3"),
+        format!("echo 1 {VALUE} src.txt; exit 3"),
+        format!("echo 1 test-rule {VALUE}; exit 3"),
+        "echo x test-rule src.txt; exit 3".to_owned(),
+        "echo 1 Test-rule src.txt; exit 3".to_owned(),
+        format!("echo 1 {} src.txt; exit 3", "r".repeat(65)),
+        "echo 1 test-rule gone.txt; exit 3".to_owned(),
+        format!("echo 1 test-rule src.txt; echo {VALUE}; exit 3"),
+        // A result with the exit code for no key.
+        "echo 1 test-rule src.txt".to_owned(),
+    ];
+    for body in faults {
+        put_command(&w.project(), &format!("#!/bin/sh\n{body}\n"));
+        w.stops(&body);
+    }
+    put_command(&w.project(), "#!/bin/sh\nexit 113\n");
+    let error = w.stops("exit 113");
+    assert!(error.contains("113"), "no exit code: {error}");
+}
+
+#[test]
+fn a_command_that_is_no_executable_plain_file_stops_the_run() {
+    let kinds = ["link", "no target", "mode", "second link", "folder"];
+    for kind in kinds {
+        let w = World::with_finder();
+        w.build("src.txt", "one\n");
+        let path = w.project().join(COMMAND);
+        let other = w.base.join("other-command");
+        match kind {
+            "link" => {
+                fs::rename(&path, &other).unwrap();
+                symlink(&other, &path).unwrap();
+            }
+            "no target" => {
+                fs::remove_file(&path).unwrap();
+                symlink(&other, &path).unwrap();
+            }
+            "mode" => {
+                let mode = fs::Permissions::from_mode(0o644);
+                fs::set_permissions(&path, mode).unwrap();
+            }
+            "second link" => fs::hard_link(&path, &other).unwrap(),
+            _ => {
+                fs::remove_file(&path).unwrap();
+                fs::create_dir(&path).unwrap();
+            }
+        }
+        w.stops(kind);
+    }
+}
+
+/// The version script of the project writes the value after the yes. The new
+/// master also has the value, and the look selects no commit of master.
+#[test]
+fn join_master_looks_before_its_push() {
+    let fault = format!("#!/bin/sh\necho {VALUE} >&2\nexit 113\n");
+    let kinds = [
+        (FINDER, "version.txt:1 test-rule", "version.txt"),
+        (fault.as_str(), "find-keys", "113"),
+    ];
+    for (text, want, second) in kinds {
+        let mut flow = Flow::at_approval();
+        let clean = flow.run.dir.join("clean");
+        let home = flow.home();
+        let project = home.parent().unwrap();
+        put_command(project, text);
+        flow.set_version(VERSION_SCRIPT);
+        flow.new_master("new.txt", &format!("{VALUE}\n"));
+        let (tip, pushed) = (flow.tip(), flow.pushed());
+        let branch = git(&clean, &["rev-parse", HEADS]);
+        assert!(!flow.alone("join_master"), "{want}: a good merge");
+        let note = flow.run.state.note.clone();
+        assert!(!note.contains(VALUE), "{note}");
+        assert!(flow.error().contains(want), "{note}");
+        assert!(flow.error().contains(second), "no {second}: {note}");
+        assert!(!flow.error().contains("new.txt"), "{note}");
+        assert_eq!(flow.tip(), tip, "{note}");
+        assert_eq!(flow.pushed(), pushed, "{note}");
+        let now = git(&clean, &["rev-parse", HEADS]);
+        assert_eq!(now, branch, "the branch of `clean` moved: {note}");
+        no_value_below(&flow.run.dir);
+
+        // With the value only in master, the push is as before.
+        put_command(project, FINDER);
+        flow.set_version("exit 0\n");
+        let good = flow.alone("join_master");
+        assert!(good, "{}", flow.run.state.note);
+        assert_ne!(flow.tip(), tip);
+        assert_eq!(flow.tip(), flow.pushed());
+        looked_only_in(project, &clean);
+    }
+}
+
+/// The new master also has the value, and the look selects no commit of master.
+#[test]
+fn copy_trial_looks_before_its_push() {
+    let world = conductor::World::new();
+    let script = world.project.join(".codeumbrella/set-version");
+    fs::write(&script, VERSION_SCRIPT).unwrap();
+    world.step("open_trial", GOAL).unwrap();
+    let part = world.commit(TRIAL, "part.txt", "a part\n");
+    world.commit("master", "new.txt", &format!("{VALUE}\n"));
+    let next = format!("codeumbrella resume {GOAL}");
+    let fault = format!("#!/bin/sh\necho {VALUE} >&2\nexit 113\n");
+    let unknown = format!("#!/bin/sh\necho {VALUE}\nexit 3\n");
+    let kinds = [
+        (FINDER, "version.txt:1 test-rule", "version.txt"),
+        (fault.as_str(), "find-keys", "113"),
+        (unknown.as_str(), "find-keys", "3"),
+    ];
+    for (command, want, second) in kinds {
+        put_command(&world.project, command);
+        let error = world.step("copy_trial", GOAL).unwrap_err();
+        assert!(!error.contains(VALUE), "{error}");
+        assert!(error.contains(want), "no {want}: {error}");
+        assert!(error.contains(second), "no {second}: {error}");
+        assert!(!error.contains("new.txt"), "{error}");
+        // The next step comes before the result. A fault has no result.
+        let result = error.find("version.txt:1").unwrap_or(error.len());
+        let first = error[..result].contains(&next);
+        assert!(first, "no {next} at the start: {error}");
+        assert_eq!(world.tip(TRIAL), part, "{error}");
+        let run = world.run(GOAL);
+        assert!(!run.join("trial-commit").exists(), "{error}");
+        no_value_below(&run);
+    }
+
+    put_command(&world.project, FINDER);
+    fs::write(&script, "exit 0\n").unwrap();
+    world.step("copy_trial", GOAL).unwrap();
+    assert_ne!(world.tip(TRIAL), part);
+    looked_only_in(&world.project, &world.run(GOAL).join("clean"));
 }
