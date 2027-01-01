@@ -10,6 +10,7 @@ use crate::conductor::{GOAL, TASK, TRIAL, World, git};
 use crate::merge_head::{AGAIN, Answer, Flow, commit, good, pair, parents};
 use serde_json::json;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -436,8 +437,11 @@ fn take_master_starts_no_hook_of_the_work_copy() {
     let work = work_copy(&world, &head);
     let folder = work.join(".git/hooks");
     fs::create_dir_all(&folder).unwrap();
+    // Plain files, because the step refuses a link in the folder `.git`.
     for name in HOOKS {
-        common::put_tool(&folder, name, HOOK);
+        let hook = folder.join(name);
+        fs::write(&hook, HOOK).unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let ran = folder.join("ran");
     world.step("take_master", RUN).unwrap();
