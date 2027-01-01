@@ -15,6 +15,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The processor use of a task also counts the commands that ended. The total comes from the kernel. Start the metrics exporter again.
 
+## [0.33.2] - 2027-01-01
+
 ### Fixed
 
 - Breaking: `status` refuses a path as a run id, so it changes no file in a different folder. Give only the run id.
@@ -1947,7 +1949,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/92da3b486027ed3f261f9e0b50f004b795206681...master
+
+[0.33.2]: https://github.com/blueman82/codeumbrella/commit/92da3b486027ed3f261f9e0b50f004b795206681
 
 [0.33.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.0
 
