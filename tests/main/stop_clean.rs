@@ -6,6 +6,7 @@
 
 use crate::common;
 
+use codeumbrella::engine::CHANGED;
 use serde_json::{Value, json};
 use std::io::Read;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -22,6 +23,15 @@ const MARK: &str = "stop-asked";
 
 /// The text of that file after the start of the removal.
 const REMOVING: &str = "removing\n";
+
+/// The file and the folders with the rules of a run. The file tells that the
+/// first folder has all its files, so it must go away first.
+const RULES: [&str; 4] = [
+    "approved-rules.full",
+    "approved-rules",
+    "approved-rules.new",
+    "approved-rules.old",
+];
 
 /// The usual sheet. It has one question.
 const SHEET: &str = "start: one\nsteps:\n  one: {type: person}\n";
@@ -55,6 +65,8 @@ const ASKED: [Event; 2] = [("started", ""), ("asked", "")];
 
 const PERSON_STOP: Event = ("stopped", "person_stop");
 const PROBLEM: Event = ("stopped", "problem");
+const KILL: Event = ("stopped", "kill");
+const CLOSED: Event = ("closed", "");
 
 /// The start of the line that offers the command `resume`.
 const OFFER: &str = "To continue: codeumbrella resume";
@@ -64,6 +76,15 @@ const RULE: &str = "Resume only after the person says yes. An AI must not give t
 
 /// The line of a run that cannot continue.
 const NO_WORK: &str = "This run cannot continue, because a cleanup removed its folders.\n";
+
+/// The line of such a run if one or more of its folders stay.
+const PART: &str = "This run cannot continue, because a cleanup of its folders started.\n";
+
+/// A part of each text that tells the person to put a changed paper back.
+const BACK: &str = "must put the paper";
+
+/// The start of the note of a goal that stopped at its task runs.
+const LEFT: &str = "Step work: tasks are not complete.";
 
 /// The next line for a task that did not come from the queue.
 const TEXT_AT: &str = "The text of its task is in the field 'task' of state.json.";
@@ -113,6 +134,18 @@ const PS_BAD: &str = "#!/bin/sh
 echo 'ps: operation not permitted' >&2
 exit 1
 ";
+
+/// A simulated `kill`. It makes the file `kill.saw` next to it, and then it
+/// waits for the file `kill.go`. Its good result tells that the command is
+/// live. It ends after about 2 minutes, also with no such file.
+const KILL_WAITS: &str = r#"#!/bin/sh
+: > "$0.saw"
+n=0
+while ! test -f "$0.go" && test "$n" -lt 2400; do
+    sleep 0.05
+    n=$((n + 1))
+done
+"#;
 
 /// With this count of temp folders, the lines `Removes:` have more bytes than
 /// a pipe of the computer holds.
@@ -239,6 +272,24 @@ fn with_pull_request(run: &Path) {
     fs::write(run.join("log.jsonl"), format!("{opened}\n")).unwrap();
 }
 
+/// Gives the run its rules.
+fn with_rules(run: &Path) {
+    fs::write(run.join(RULES[0]), "full\n").unwrap();
+    for name in &RULES[1..] {
+        let folder = run.join(name);
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("AGENTS.md"), "rules").unwrap();
+    }
+}
+
+/// All four parts of the rules are there, or none of them.
+#[track_caller]
+fn has_rules(run: &Path, there: bool, said: &str) {
+    for name in RULES {
+        assert_eq!(run.join(name).exists(), there, "{name}: {said}");
+    }
+}
+
 fn state(run: &Path) -> Value {
     let text = fs::read_to_string(run.join("state.json")).unwrap();
     serde_json::from_str(&text).unwrap()
@@ -251,6 +302,11 @@ fn set(run: &Path, key: &str, value: Value) {
     fs::write(run.join("state.json"), book.to_string()).unwrap();
 }
 
+/// The bytes of the notebook and of the events.
+fn books(run: &Path) -> [Vec<u8>; 2] {
+    ["state.json", "events.jsonl"].map(|name| fs::read(run.join(name)).unwrap())
+}
+
 /// The name and the field `why` of each event.
 fn events(run: &Path) -> Vec<(String, String)> {
     let text = fs::read_to_string(run.join("events.jsonl")).unwrap();
@@ -260,6 +316,11 @@ fn events(run: &Path) -> Vec<(String, String)> {
         (field(&line, "event"), field(&line, "why"))
     };
     text.lines().map(pair).collect()
+}
+
+/// The count of the events with this name.
+fn count(run: &Path, name: &str) -> usize {
+    events(run).iter().filter(|(n, _)| n == name).count()
 }
 
 /// The field `why` of the last event.
@@ -308,6 +369,22 @@ fn kept_by_stop(run: &Path, said: &str) {
     assert!(!run.join(MARK).exists(), "{MARK} stays: {said}");
 }
 
+/// A cleanup removed all folders of the run `id`. `status` offers no `resume`,
+/// and `resume` gives an error and changes nothing.
+#[track_caller]
+fn cannot_continue(dir: &Path, id: &str) {
+    let run = dir.join(".codeumbrella/runs").join(id);
+    let said = good(dir, &["status", id]);
+    in_sequence(&said, &["Status:   Stopped\n", NO_WORK]);
+    lacks(&said, "codeumbrella resume");
+    let before = books(&run);
+    let said = refused(dir, &["resume", id]);
+    let cause = "cannot continue, because a cleanup removed its folders.";
+    in_sequence(&said, &[id, cause]);
+    assert!(books(&run) == before, "resume changed the run: {said}");
+    assert!(!run.join("lock").exists(), "the lock stays: {said}");
+}
+
 #[track_caller]
 fn lacks(said: &str, word: &str) {
     assert!(!said.contains(word), "{word:?} is there: {said}");
@@ -325,9 +402,31 @@ fn in_sequence(said: &str, parts: &[&str]) {
     }
 }
 
+/// The first line of the text that starts with `word`.
+#[track_caller]
+fn line_of<'a>(said: &'a str, word: &str) -> &'a str {
+    let found = said.lines().find(|l| l.starts_with(word));
+    found.unwrap_or_else(|| panic!("no line {word}: {said}"))
+}
+
+/// The note of a goal whose task `name` is not complete because of `cause`.
+fn goal_note(name: &str, cause: &str) -> Value {
+    Value::String(format!("{LEFT}\n{name}: {cause}"))
+}
+
+/// The note of a run that stopped because a paper changed.
+fn paper_note() -> Value {
+    Value::String(format!("The paper spec is {CHANGED}"))
+}
+
 /// The line about the folder `name` of the run.
 fn removes(run: &Path, name: &str, size: &str) -> String {
     format!("Removes:  {}, {size}\n", run.join(name).display())
+}
+
+/// The two lines of a run that keeps one or more folders after a cleanup.
+fn part() -> String {
+    format!("{PART}Some folders stay. To remove them: codeumbrella clean {ID}\n")
 }
 
 fn set_mode(path: &Path, mode: u32) {
@@ -569,6 +668,19 @@ fn looked_before_the_removal(dir: &Path, said: &str) {
     lacks(&saw, "gone");
 }
 
+/// The rules of the run are a full copy of the project files.
+#[test]
+fn stop_also_removes_the_rules_of_the_run() {
+    let dir = project();
+    let run = waiting(&dir);
+    with_rules(&run);
+    let said = good(&dir, &["stop", ID]);
+    in_sequence(&said, &[&removes(&run, RULES[1], "0 MB"), "Freed:"]);
+    gone(&run, &said);
+    has_rules(&run, false, &said);
+    cannot_continue(&dir, ID);
+}
+
 // ---------------------------------------------------------------------
 // The runs that keep their folders after `stop`
 // ---------------------------------------------------------------------
@@ -580,8 +692,10 @@ fn stop_keeps_the_folders_of_a_run_that_merged() {
     let dir = project();
     let run = waiting(&dir);
     common::merge_record(&run);
+    with_rules(&run);
     let said = good(&dir, &["stop", ID]);
     kept_by_stop(&run, &said);
+    has_rules(&run, true, &said);
 }
 
 /// The PR is open, and the run has no record of a merge. `resume` continues it.
@@ -600,6 +714,72 @@ fn stop_in_wait_for_merge_keeps_the_folders_and_resume_continues_the_run() {
     let said = good(&dir, &["resume", ID]);
     in_sequence(&said, &["Status:   Waiting\n"]);
     kept(&run, &said);
+}
+
+/// A pushed run at the step that opens its PR. Its log has no PR link.
+fn opens_pr(dir: &Path, status: &str, after: &[Event]) -> PathBuf {
+    let sheet = SHEET.replace("one", "open_pr");
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    let run = record(dir, ID, status, &[&ASKED[..], after].concat());
+    set(&run, "at", json!("open_pr"));
+    fs::write(run.join("pushed"), common::PUSHED).unwrap();
+    with_rules(&run);
+    run
+}
+
+/// GitHub can have the PR before the log has its link. `resume` does the step
+/// again, and that step finds the PR.
+#[test]
+fn stop_keeps_the_folders_of_a_run_that_opens_its_pr() {
+    let dir = project();
+    let run = opens_pr(&dir, "Running", &[]);
+    fs::write(run.join("lock"), dead_number()).unwrap();
+    let said = good(&dir, &["stop", ID]);
+    kept_by_stop(&run, &said);
+    has_rules(&run, true, &said);
+    one_stop(&run, &said);
+    kept_by_stop(&run, &good(&dir, &["status", ID]));
+    let said = good(&dir, &["resume", ID]);
+    in_sequence(&said, &["Status:   Waiting\n"]);
+    kept(&run, &said);
+}
+
+/// A kill ended `stop`. The next command completes that stop, and it keeps the
+/// folders too.
+#[test]
+fn a_stop_that_a_kill_ended_keeps_the_folders_of_a_run_that_opens_its_pr() {
+    let dir = project();
+    let rows: [(&str, &[Event]); 2] = [("Running", &[]), ("Stopped", &[PERSON_STOP])];
+    for (status, after) in rows {
+        let run = opens_pr(&dir, status, after);
+        fs::write(run.join(MARK), "").unwrap();
+        let said = good(&dir, &["status", ID]);
+        kept_by_stop(&run, &said);
+        has_rules(&run, true, &said);
+        one_stop(&run, &said);
+    }
+}
+
+/// GitHub made the PR, and its answer did not come back. So the step gave an
+/// error. Then the person ends the hold of that fault.
+#[test]
+fn stop_after_an_error_of_the_step_that_opens_the_pr_keeps_the_folders() {
+    let dir = project();
+    let run = opens_pr(&dir, "Stopped", &[PROBLEM]);
+    let said = good(&dir, &["--sheet", AUTO, "stop", ID]);
+    kept_by_stop(&run, &said);
+    assert_eq!(last_why(&run), "person_stop", "{said}");
+}
+
+/// With no push, GitHub can have no PR of the run.
+#[test]
+fn stop_at_the_step_that_opens_the_pr_with_no_push_removes_the_folders() {
+    let dir = project();
+    let run = opens_pr(&dir, "Running", &[]);
+    fs::remove_file(run.join("pushed")).unwrap();
+    fs::write(run.join("lock"), dead_number()).unwrap();
+    let said = good(&dir, &["stop", ID]);
+    gone(&run, &said);
 }
 
 /// With no readable log, no command can tell that the run has no PR.
@@ -1063,6 +1243,108 @@ fn a_resume_before_the_cleanup_keeps_the_folders() {
     }
 }
 
+/// Starts a command on a run with the file `stop-asked`. A different command
+/// holds the lock of the run folder at the repair of that run. The lock is free
+/// directly after that, before the command takes the locks of the run.
+fn with_overlap(dir: &Path, run: &Path, args: &[&str]) -> String {
+    fs::write(run.join("lock.dead"), dead_number()).unwrap();
+    let bin = dir.join("bin");
+    common::put_tool(&bin, "kill", KILL_WAITS);
+    let held = fs::File::open(run).unwrap();
+    held.try_lock().expect("lock the run folder");
+    let mut next = command(dir, args);
+    next.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let child = next.spawn().unwrap();
+    // The command found the lock. Now it looks if the holder is dead.
+    let saw = bin.join("kill.saw");
+    let ready = || saw.exists();
+    common::wait_for(common::SILENCE, "the repair", || 0, ready);
+    held.unlock().expect("unlock the run folder");
+    fs::write(bin.join("kill.go"), "").unwrap();
+    let o = common::finish(child);
+    for name in ["kill", "kill.saw", "kill.go"] {
+        fs::remove_file(bin.join(name)).unwrap();
+    }
+    let said = all(&o);
+    assert_eq!(o.status.code(), Some(1), "{args:?}: {said}");
+    said
+}
+
+/// The command did not complete the stop, so it does not continue the run. Its
+/// error gives the next step `next`.
+#[track_caller]
+fn stop_is_open(run: &Path, before: &[Vec<u8>; 2], said: &str, next: &str) {
+    in_sequence(said, &[ID, "did not come to its end", next]);
+    assert!(books(run) == *before, "the run changed: {said}");
+    assert!(run.join(MARK).is_file(), "no file {MARK}: {said}");
+    assert!(!run.join("lock").exists(), "the lock stays: {said}");
+    kept(run, said);
+}
+
+/// If `resume` continues the run and the file `stop-asked` stays, a later
+/// command removes the folders of a run that continued.
+#[test]
+fn a_resume_that_missed_the_repair_does_not_continue_the_run() {
+    let rows: [(&str, &[Event]); 2] = [("Waiting", &[]), ("Stopped", &[PERSON_STOP])];
+    for (status, after) in rows {
+        let dir = project();
+        let run = record(&dir, ID, status, &[&ASKED[..], after].concat());
+        fs::write(run.join(MARK), "").unwrap();
+        let before = books(&run);
+        let said = with_overlap(&dir, &run, &["resume", ID]);
+        stop_is_open(&run, &before, &said, "Run the same command again.");
+
+        // The same command works with no overlap. Then no command removes the
+        // folders of the run.
+        let said = good(&dir, &["resume", ID]);
+        in_sequence(&said, &["Status:   Waiting\n"]);
+        assert!(!run.join(MARK).exists(), "{said}");
+        for args in [&["status", ID][..], &["--sheet", AUTO, "queue"]] {
+            kept(&run, &good(&dir, args));
+        }
+        assert_eq!(state(&run)["status"], "Waiting");
+    }
+}
+
+/// The answer does not go through. The next command completes the stop.
+#[test]
+fn an_answer_that_missed_the_repair_does_not_continue_the_run() {
+    let dir = project();
+    let run = waiting(&dir);
+    fs::write(run.join(MARK), "").unwrap();
+    let before = books(&run);
+    let said = with_overlap(&dir, &run, &["answer", ID, "one", "yes"]);
+    let next = format!("codeumbrella status {ID}");
+    stop_is_open(&run, &before, &said, &next);
+    let said = good(&dir, &["status", ID]);
+    gone(&run, &said);
+    one_stop(&run, &said);
+}
+
+/// The answer completes the stop, and a folder stays. A second answer changes
+/// nothing there, so the error names `clean`.
+#[test]
+fn an_answer_while_a_folder_stays_names_clean() {
+    let dir = project();
+    let run = waiting(&dir);
+    fs::write(run.join(MARK), "").unwrap();
+    let locked = shut(&run);
+    let words = ["answer", ID, "one", "yes"];
+    let tries = [(); 2].map(|()| cu(&dir, &words));
+    set_mode(&locked, 0o700);
+    let next = format!("codeumbrella clean {ID}");
+    for o in &tries {
+        let said = all(o);
+        assert_eq!(o.status.code(), Some(1), "{said}");
+        in_sequence(&said, &["cannot continue", &next]);
+        lacks(&said, "same command");
+    }
+    let said = good(&dir, &["clean", ID]);
+    gone(&run, &said);
+    assert_eq!(count(&run, "stopped"), 1, "{said}");
+    cannot_continue(&dir, ID);
+}
+
 /// Gives a file a flag of macOS. With `uchg`, no command can remove the file.
 /// The flag `nouchg` ends that.
 fn set_flag(path: &Path, flag: &str) {
@@ -1123,6 +1405,27 @@ fn with_trial_branch(goal: &Path) {
     }
 }
 
+/// A goal that stopped at its task runs. Its one task is `01-a.txt`.
+fn stopped_goal(dir: &Path) -> PathBuf {
+    fs::write(dir.join(".codeumbrella/graph.yaml"), GOAL_SHEET).unwrap();
+    let events = [&ASKED[..], &[PROBLEM]].concat();
+    let goal = record(dir, GOAL, "Stopped", &events);
+    set(&goal, "at", json!("work"));
+    set(&goal, "is_goal", json!(true));
+    set(&goal, "conducting", json!(true));
+    set(&goal, "goal_tasks", json!({"01-a.txt": 1}));
+    with_trial_branch(&goal);
+    goal
+}
+
+/// The run of the task `01-a.txt` of that goal.
+fn task_run(dir: &Path, status: &str, events: &[Event]) -> PathBuf {
+    let task = record(dir, ID, status, events);
+    from_queue(&task);
+    set(&task, "goal", json!(GOAL));
+    task
+}
+
 /// The computer stopped during the stop of a task run. Then the person
 /// continues the goal. The goal completes that stop, and it does not start the
 /// task run again. The goal is open, so the folders stay.
@@ -1130,15 +1433,8 @@ fn with_trial_branch(goal: &Path) {
 fn the_start_of_a_task_run_of_a_goal_completes_its_stop() {
     for status in ["Running", "Waiting"] {
         let dir = project();
-        fs::write(dir.join(".codeumbrella/graph.yaml"), GOAL_SHEET).unwrap();
-        let goal = record(&dir, GOAL, "Stopped", &[&ASKED[..], &[PROBLEM]].concat());
-        set(&goal, "at", json!("work"));
-        set(&goal, "conducting", json!(true));
-        set(&goal, "goal_tasks", json!({"01-a.txt": 1}));
-        with_trial_branch(&goal);
-        let task = record(&dir, ID, status, &ASKED);
-        from_queue(&task);
-        set(&task, "goal", json!(GOAL));
+        let goal = stopped_goal(&dir);
+        let task = task_run(&dir, status, &ASKED);
         fs::write(task.join(MARK), "").unwrap();
         let said = good(&dir, &["resume", GOAL]);
         lacks(&said, "cannot read the trial branch");
@@ -1147,6 +1443,21 @@ fn the_start_of_a_task_run_of_a_goal_completes_its_stop() {
         kept_by_stop(&task, &said);
         assert_eq!(state(&goal)["at"], "work", "{said}");
     }
+}
+
+/// A goal starts a task run again after a kill of its command. But `clean`
+/// removed the folders of this task run, so no worker can start in it.
+#[test]
+fn a_goal_does_not_continue_a_task_run_after_clean() {
+    let dir = project();
+    stopped_goal(&dir);
+    let task = task_run(&dir, "Stopped", &[&ASKED[..], &[KILL]].concat());
+    good(&dir, &["clean", ID]);
+    let before = books(&task);
+    let said = good(&dir, &["resume", GOAL]);
+    lacks(&said, "cannot read the trial branch");
+    assert!(books(&task) == before, "the task run continued: {said}");
+    assert!(!task.join("lock").exists(), "the lock stays: {said}");
 }
 
 /// The person stopped this run, so an answer does not continue it. The command
@@ -1179,22 +1490,139 @@ fn an_error_of_the_cleanup_does_not_change_the_result_of_stop() {
     let said = all(&o);
     assert!(o.status.success(), "{said}");
     let error = format!("Not cleaned: {ID}: {}: ", run.join("work").display());
+    let next = format!("{}{TEXT_AT}\n", part());
     in_sequence(&said, &["Removes:  ", ALL, &error, "Status:   Stopped\n"]);
-    in_sequence(&said, &["Status:   Stopped\n", NO_WORK, "More:     "]);
+    in_sequence(&said, &["Status:   Stopped\n", &next, "More:     "]);
     lacks(&said, OFFER);
     assert!(!run.join("clean").exists(), "{said}");
     one_stop(&run, &said);
     // The next command tries again, and `resume` does not use a part of `work`.
     let said = all(&again);
     assert!(again.status.success(), "{said}");
-    in_sequence(&said, &[&error, "Status:   Stopped\n", NO_WORK]);
+    in_sequence(&said, &[&error, "Status:   Stopped\n", &next]);
     lacks(&said, OFFER);
     let said = all(&resumed);
     assert_eq!(resumed.status.code(), Some(1), "{said}");
-    in_sequence(&said, &["cannot continue"]);
+    let next = format!("codeumbrella clean {ID}");
+    in_sequence(&said, &["cannot continue", "Some folders stay.", &next]);
     let said = good(&dir, &["status", ID]);
     gone(&run, &said);
     one_stop(&run, &said);
+    cannot_continue(&dir, ID);
+}
+
+/// `requeue` refuses a run whose cleanup did not come to its end. `status` and
+/// that error name `clean`, and `clean` names the folder. Then `requeue` works.
+#[test]
+fn requeue_names_clean_while_a_folder_stays_after_stop() {
+    let dir = project();
+    let run = waiting(&dir);
+    from_queue(&run);
+    let locked = shut(&run);
+    let words = [["stop", ID], ["status", ID], ["requeue", ID]];
+    let [stop, status, requeue] = words.map(|args| cu(&dir, &args));
+    let clean = cu(&dir, &["clean", ID]);
+    set_mode(&locked, 0o700);
+    let next = format!("After that, to start the task again: codeumbrella requeue {ID}\n");
+    let next = format!("{}{next}", part());
+    for o in [&stop, &status] {
+        assert!(o.status.success(), "{}", all(o));
+        in_sequence(&all(o), &[&next, "More:     "]);
+    }
+    let said = all(&requeue);
+    assert_eq!(requeue.status.code(), Some(1), "{said}");
+    let next = format!("codeumbrella clean {ID}");
+    in_sequence(&said, &[ID, "did not come to its end", &next]);
+    lacks(&said, "codeumbrella status");
+    let entry = dir.join(".codeumbrella/queue/01-a.txt");
+    assert!(!entry.exists(), "the task is in the queue: {said}");
+    assert_eq!(count(&run, "requeued"), 0, "{said}");
+    let said = all(&clean);
+    assert_eq!(clean.status.code(), Some(1), "{said}");
+    let error = format!("Not cleaned: {ID}: {}: ", run.join("work").display());
+    in_sequence(&said, &[&error]);
+
+    let said = good(&dir, &["clean", ID]);
+    gone(&run, &said);
+    let said = good(&dir, &["status", ID]);
+    let next = format!("{NO_WORK}To start the task again: codeumbrella requeue {ID}\n");
+    in_sequence(&said, &[&next]);
+    let said = good(&dir, &["requeue", ID]);
+    in_sequence(&said, &["Requeued: 01-a.txt\n"]);
+    assert_eq!(fs::read(entry).unwrap(), b"a task");
+    // The same stop gives the task back one time only.
+    let said = refused(&dir, &["requeue", ID]);
+    in_sequence(&said, &["went back to the queue"]);
+    assert_eq!(count(&run, "stopped"), 1, "{said}");
+    assert_eq!(count(&run, "requeued"), 1, "{said}");
+}
+
+/// A run whose folders the command `name` removes.
+fn ready_for(dir: &Path, name: &str) -> PathBuf {
+    if name == "stop" {
+        waiting(dir)
+    } else {
+        stopped(dir, PROBLEM)
+    }
+}
+
+/// A temp folder of a worker is also a folder of the cleanup.
+#[test]
+fn a_temp_folder_that_stays_has_its_correct_next_step() {
+    for name in ["clean", "stop"] {
+        let dir = project();
+        let run = ready_for(&dir, name);
+        let path = dir.join("tmp/scratch.one");
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("codeumbrella-run"), ID).unwrap();
+        // The computer does not remove the file in this folder.
+        set_mode(&path, 0o500);
+        let words = [[name, ID], ["status", ID], ["resume", ID]];
+        let [first, status, resume] = words.map(|args| cu(&dir, &args));
+        set_mode(&path, 0o700);
+        let said = all(&first);
+        let error = format!("Not cleaned: {ID}: {}: ", path.display());
+        in_sequence(&said, &[&error]);
+        for folder in ["work", "clean"] {
+            assert!(!run.join(folder).exists(), "{folder} stays: {said}");
+        }
+        let said = all(&status);
+        in_sequence(&said, &["Status:   Stopped\n", &part()]);
+        lacks(&said, NO_WORK);
+        let said = all(&resume);
+        assert_eq!(resume.status.code(), Some(1), "{said}");
+        let next = format!("codeumbrella clean {ID}");
+        in_sequence(&said, &["cannot continue", "Some folders stay.", &next]);
+        let said = good(&dir, &["clean", ID]);
+        gone(&run, &said);
+        assert!(!path.exists(), "the temp folder stays: {said}");
+        cannot_continue(&dir, ID);
+    }
+}
+
+/// The run has the event `closed`, and a folder stays. So it cannot continue,
+/// and no text tells that all its folders are gone.
+#[test]
+fn a_folder_that_stays_after_clean_has_its_correct_next_step() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    let locked = shut(&run);
+    let clean = cu(&dir, &["clean", ID]);
+    let status = cu(&dir, &["status", ID]);
+    let resume = cu(&dir, &["resume", ID]);
+    set_mode(&locked, 0o700);
+    assert_eq!(clean.status.code(), Some(1), "{}", all(&clean));
+    let next = format!("{}{TEXT_AT}\n", part());
+    in_sequence(&all(&status), &["Status:   Stopped\n", &next]);
+    lacks(&all(&status), OFFER);
+    let said = all(&resume);
+    assert_eq!(resume.status.code(), Some(1), "{said}");
+    let next = format!("codeumbrella clean {ID}");
+    in_sequence(&said, &["cannot continue", "Some folders stay.", &next]);
+    let said = good(&dir, &["clean", ID]);
+    gone(&run, &said);
+    assert_eq!(count(&run, "closed"), 1, "{said}");
+    cannot_continue(&dir, ID);
 }
 
 // ---------------------------------------------------------------------
@@ -1216,16 +1644,73 @@ fn resume_after_the_cleanup_gives_an_error_and_changes_nothing() {
     one_stop(&run, &said);
 }
 
-/// The person did not stop this run. The sheet has no step that uses a folder,
-/// so the run can go on.
+/// The cause of the stop makes no difference. After `clean`, `status` and
+/// `resume` give the same answer.
 #[test]
-fn resume_after_clean_of_a_run_with_an_error_works_as_today() {
+fn no_run_continues_after_clean() {
+    let dir = project();
+    let rows: [&[Event]; 5] = [
+        &[PROBLEM],
+        &[KILL],
+        &[("stopped", "person_no")],
+        &[("stopped", "new_cause")],
+        &[],
+    ];
+    for args in [&["clean"][..], &["clean", ID]] {
+        for after in rows {
+            let run = record(&dir, ID, "Stopped", &[&ASKED[..], after].concat());
+            let said = good(&dir, args);
+            gone(&run, &said);
+            cannot_continue(&dir, ID);
+        }
+    }
+}
+
+/// A changed paper stopped the run. Before `clean`, the person must put that
+/// paper back. After `clean`, this does not help, because the run cannot
+/// continue.
+#[test]
+fn a_run_with_a_changed_paper_cannot_continue_after_clean() {
     let dir = project();
     let run = stopped(&dir, PROBLEM);
-    good(&dir, &["clean", ID]);
-    assert!(!run.join("work").exists(), "the folder stays");
-    let said = good(&dir, &["resume", ID]);
-    in_sequence(&said, &["Status:   Waiting\n"]);
+    set(&run, "note", paper_note());
+    let said = good(&dir, &["status", ID]);
+    in_sequence(&said, &["Status:   Stopped\n", BACK]);
+    lacks(&said, "cannot continue");
+
+    let locked = shut(&run);
+    let clean = cu(&dir, &["clean", ID]);
+    let status = cu(&dir, &["status", ID]);
+    set_mode(&locked, 0o700);
+    assert_eq!(clean.status.code(), Some(1), "{}", all(&clean));
+    let said = all(&status);
+    let next = format!("{}{TEXT_AT}\n", part());
+    in_sequence(&said, &["Status:   Stopped\n", &next]);
+    lacks(&said, BACK);
+
+    let said = good(&dir, &["clean", ID]);
+    gone(&run, &said);
+    cannot_continue(&dir, ID);
+    let said = good(&dir, &["status", ID]);
+    let next = format!("{NO_WORK}{TEXT_AT}\n");
+    in_sequence(&said, &[&next]);
+    lacks(&said, BACK);
+}
+
+/// An earlier version continued a run after `clean`. Its newest event of the
+/// three is `resumed`, so the run can continue.
+#[test]
+fn a_run_that_continued_after_clean_can_continue() {
+    let dir = project();
+    for status in ["Waiting", "Stopped"] {
+        let after = [PROBLEM, CLOSED, ("resumed", "")];
+        let run = record(&dir, ID, status, &[&ASKED[..], &after].concat());
+        let said = good(&dir, &["status", ID]);
+        lacks(&said, "cannot continue");
+        let said = good(&dir, &["resume", ID]);
+        in_sequence(&said, &["Status:   Waiting\n"]);
+        kept(&run, &said);
+    }
 }
 
 #[test]
@@ -1251,6 +1736,8 @@ fn status_offers_resume_only_for_a_run_that_can_continue() {
     let said = good(&dir, &["status", ID]);
     in_sequence(&said, &[OFFER, RULE]);
     lacks(&said, NO_WORK);
+    let said = good(&dir, &["resume", ID]);
+    in_sequence(&said, &["Status:   Waiting\n"]);
 }
 
 /// `clean` with the id of a stopped goal removes the folders that `stop` kept.
@@ -1267,6 +1754,347 @@ fn status_of_a_goal_offers_no_resume_after_clean() {
     let said = good(&dir, &["status", GOAL]);
     in_sequence(&said, &["Status:   Stopped\n", NO_WORK, TEXT_AT]);
     lacks(&said, OFFER);
+    cannot_continue(&dir, GOAL);
+}
+
+/// A kill ended `clean` of a goal after its event `closed`. The folder `clean`
+/// stays, but the goal cannot continue.
+#[test]
+fn a_closed_goal_with_a_folder_cannot_continue() {
+    let dir = project();
+    let events = [&ASKED[..], &[PROBLEM, CLOSED]].concat();
+    let goal = record(&dir, GOAL, "Stopped", &events);
+    set(&goal, "is_goal", json!(true));
+    // A goal has no folder `work`.
+    fs::remove_dir_all(goal.join("work")).unwrap();
+    let said = good(&dir, &["status", GOAL]);
+    let next = part().replace(ID, GOAL);
+    in_sequence(&said, &["Status:   Stopped\n", &next, TEXT_AT]);
+    lacks(&said, OFFER);
+    let before = books(&goal);
+    let said = refused(&dir, &["resume", GOAL]);
+    let next = format!("codeumbrella clean {GOAL}");
+    in_sequence(&said, &["cannot continue", "Some folders stay.", &next]);
+    assert!(books(&goal) == before, "resume changed the goal: {said}");
+    assert!(goal.join("clean").is_dir(), "the folder is gone: {said}");
+    let said = good(&dir, &["clean", GOAL]);
+    gone(&goal, &said);
+    assert_eq!(count(&goal, "closed"), 1, "{said}");
+    cannot_continue(&dir, GOAL);
+}
+
+/// A task run of the goal waits at its question. After `clean` of the goal, the
+/// person can answer that question, but `resume` of the goal gives an error.
+#[test]
+fn a_goal_after_clean_names_only_the_answer_of_a_waiting_task_run() {
+    let dir = project();
+    stopped_goal(&dir);
+    let task = task_run(&dir, "Waiting", &ASKED);
+    set(&task, "goal_cause", json!("one: a cause"));
+    let answer = format!("codeumbrella answer {ID} one yes|no");
+    let resume = format!("codeumbrella resume {GOAL}");
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(line_of(&said, "Waits:"), &[ID, &answer, &resume]);
+
+    good(&dir, &["clean", GOAL]);
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(&said, &["Status:   Stopped\n", NO_WORK]);
+    in_sequence(line_of(&said, "Waits:"), &[ID, "a cause", &answer]);
+    lacks(&said, &resume);
+}
+
+/// The lines about the tasks, the note of the goal and the page `plan.md` also
+/// name `resume` of the goal. After `clean`, that command gives an error.
+#[test]
+fn the_tasks_and_the_page_of_a_goal_offer_no_resume_after_clean() {
+    let dir = project();
+    let name = format!("{GOAL}-01-a.txt");
+    let events = [&ASKED[..], &[PROBLEM]].concat();
+    let goal = record(&dir, GOAL, "Stopped", &events);
+    let offer = format!("codeumbrella resume {GOAL}");
+    let cause = format!("its command got a kill. To start the task again, run `{offer}`");
+    set(&goal, "note", goal_note(&name, &cause));
+    set(&goal, "is_goal", json!(true));
+    set(&goal, "conducting", json!(true));
+    set(&goal, "goal_tasks", json!({name.as_str(): 1}));
+    set(&goal, "goal_killed", json!([name]));
+    set(&goal, "goal_failed", json!({name.as_str(): cause}));
+    let yes = json!({"ok": true, "summary": ""});
+    set(&goal, "results", json!({"look_at_tasks": yes}));
+    let queue = dir.join(".codeumbrella/queue");
+    for folder in [goal.join("papers/tasks"), queue] {
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(&name), "Do a\n").unwrap();
+    }
+    let page = goal.join("plan.md");
+    let waits = format!("Waits:    {name}  its command got a kill");
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(&said, &[&waits, &offer, OFFER]);
+    in_sequence(line_of(&said, "Note:"), &[LEFT, &name, &offer]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["the goal stopped.", &offer, LEFT, &offer]);
+
+    good(&dir, &["clean", GOAL]);
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(&said, &[&waits, NO_WORK]);
+    in_sequence(line_of(&said, "Note:"), &[LEFT, &name, "got a kill"]);
+    lacks(&said, &offer);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["cannot continue"]);
+    in_sequence(&text, &[LEFT, &name, "got a kill"]);
+    lacks(&text, &offer);
+}
+
+/// A stopped goal with the page `plan.md`, and the name of its one task. The
+/// run of that task stopped with the event `last`.
+fn goal_with_page(dir: &Path, last: Event) -> (PathBuf, String) {
+    let name = format!("{GOAL}-01-a.txt");
+    let goal = stopped_goal(dir);
+    set(&goal, "goal_tasks", json!({name.as_str(): 1}));
+    let yes = json!({"ok": true, "summary": ""});
+    set(&goal, "results", json!({"look_at_tasks": yes}));
+    fs::create_dir(goal.join("papers/tasks")).unwrap();
+    fs::write(goal.join("papers/tasks").join(&name), "Do a\n").unwrap();
+    let task = task_run(dir, "Stopped", &[&ASKED[..], &[last]].concat());
+    let path = task.join("events.jsonl");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, text.replacen("01-a.txt", &name, 1)).unwrap();
+    (goal, name)
+}
+
+/// Writes into the goal that a kill ended the commands of these tasks. Gives the
+/// sentence about the next step, which each of these causes has at its end.
+fn with_kill(goal: &Path, names: &[&str]) -> String {
+    let resume = format!("codeumbrella resume {GOAL}");
+    let kill = format!("To start the task again, run `{resume}`");
+    let cause = format!("its command got a kill. {kill}");
+    let line = |name: &&str| format!("{name}: {cause}");
+    let lines: Vec<String> = names.iter().map(line).collect();
+    let note = format!("{LEFT}\n{}", lines.join("\n"));
+    let mut failed = json!({});
+    for name in names {
+        failed[*name] = json!(cause);
+    }
+    set(goal, "note", json!(note));
+    set(goal, "goal_killed", json!(names));
+    set(goal, "goal_failed", failed);
+    kill
+}
+
+/// A kill ended the task run, and then `clean` removed its folders. The goal
+/// does not start that run again, so `resume` of the goal alone does not help.
+#[test]
+fn a_goal_names_requeue_for_a_killed_task_run_after_clean() {
+    let dir = project();
+    let (goal, name) = goal_with_page(&dir, KILL);
+    let resume = format!("codeumbrella resume {GOAL}");
+    let kill = with_kill(&goal, &[&name]);
+    let page = goal.join("plan.md");
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(line_of(&said, "Waits:"), &[&name, &kill]);
+    in_sequence(line_of(&said, "Note:"), &[LEFT, &name, &kill]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["task 1 stopped.", &kill, LEFT, &kill]);
+
+    good(&dir, &["clean", ID]);
+    let again = format!("codeumbrella requeue {ID}");
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(line_of(&said, "Waits:"), &[&name, &again, &resume]);
+    in_sequence(line_of(&said, "Note:"), &[LEFT, &name, "got a kill"]);
+    lacks(&said, &kill);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["task 1 stopped.", &again]);
+    in_sequence(&text, &[LEFT, &name, "got a kill"]);
+    lacks(&text, &kill);
+}
+
+/// A kill ended the commands of two tasks, and the file of the second task is in
+/// the queue. After `clean` of the first run, `resume` of the goal helps only the
+/// second task. So the note keeps the sentence for that task only.
+#[test]
+fn the_note_of_a_goal_keeps_the_sentence_of_a_different_task() {
+    let dir = project();
+    let (goal, first) = goal_with_page(&dir, KILL);
+    let second = format!("{GOAL}-02-b.txt");
+    let queue = dir.join(".codeumbrella/queue");
+    for folder in [goal.join("papers/tasks"), queue] {
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(&second), "Do b\n").unwrap();
+    }
+    let tasks = json!({first.as_str(): 1, second.as_str(): 1});
+    set(&goal, "goal_tasks", tasks);
+    let kill = with_kill(&goal, &[&first, &second]);
+    let said = good(&dir, &["status", GOAL]);
+    let note = line_of(&said, "Note:");
+    assert_eq!(note.matches(&kill).count(), 2, "{said}");
+
+    good(&dir, &["clean", ID]);
+    let said = good(&dir, &["status", GOAL]);
+    let note = line_of(&said, "Note:");
+    in_sequence(note, &[LEFT, &first, "got a kill", &second, &kill]);
+    assert_eq!(note.matches(&kill).count(), 1, "{said}");
+    let page = goal.join("plan.md");
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &[LEFT, &first, "got a kill", &second, &kill]);
+    let (_, note) = text.rsplit_once(LEFT).expect("the note");
+    assert_eq!(note.matches(&kill).count(), 1, "{text}");
+}
+
+/// The task run stopped with an error, and the goal can continue. After `clean`
+/// of the task run, `status` and the page tell how to start the task again. The
+/// page must not name `resume` of that task run.
+#[test]
+fn a_goal_names_requeue_for_a_task_run_with_an_error_after_clean() {
+    let dir = project();
+    let (goal, name) = goal_with_page(&dir, PROBLEM);
+    let task = goal.with_file_name(ID);
+    set(&task, "note", json!("one: the disk is full"));
+    let page = goal.join("plan.md");
+    let offer = format!("codeumbrella resume {ID}");
+    good(&dir, &["status", GOAL]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["task 1 stopped.", &offer]);
+
+    good(&dir, &["clean", ID]);
+    let again = format!("codeumbrella requeue {ID}");
+    let resume = format!("codeumbrella resume {GOAL}");
+    let said = good(&dir, &["status", GOAL]);
+    let waits = line_of(&said, "Waits:");
+    in_sequence(waits, &[&name, "the disk is full", &again, &resume]);
+    lacks(&said, &offer);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["task 1 stopped.", &again]);
+    lacks(&text, &offer);
+}
+
+/// After `clean` of the task run, the line about the task also names `resume` of
+/// the goal. After `clean` of the goal, that command gives an error.
+#[test]
+fn a_goal_offers_no_resume_after_clean_of_its_task_run_and_itself() {
+    for last in [PROBLEM, KILL] {
+        let dir = project();
+        let (goal, name) = goal_with_page(&dir, last);
+        if last == KILL {
+            with_kill(&goal, &[&name]);
+        }
+        let again = format!("codeumbrella requeue {ID}");
+        let resume = format!("codeumbrella resume {GOAL}");
+        good(&dir, &["clean", ID]);
+        let said = good(&dir, &["status", GOAL]);
+        in_sequence(line_of(&said, "Waits:"), &[&name, &again, &resume]);
+
+        good(&dir, &["clean", GOAL]);
+        let said = good(&dir, &["status", GOAL]);
+        in_sequence(&said, &["Status:   Stopped\n", NO_WORK]);
+        in_sequence(line_of(&said, "Waits:"), &[&name, &again]);
+        lacks(&said, &resume);
+        let page = goal.join("plan.md");
+        let text = fs::read_to_string(&page).expect("read the page");
+        in_sequence(&text, &["cannot continue"]);
+        in_sequence(&text, &[&again]);
+        lacks(&text, &resume);
+    }
+}
+
+/// A changed paper stopped the task run. After `clean` of that run, the page does
+/// not tell the person to put the paper back.
+#[test]
+fn the_page_names_requeue_for_a_task_run_with_a_changed_paper_after_clean() {
+    let dir = project();
+    let (goal, _) = goal_with_page(&dir, PROBLEM);
+    set(&goal.with_file_name(ID), "note", paper_note());
+    let page = goal.join("plan.md");
+    good(&dir, &["status", GOAL]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["task 1 stopped.", BACK]);
+
+    good(&dir, &["clean", ID]);
+    good(&dir, &["status", GOAL]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    let again = format!("codeumbrella requeue {ID}");
+    in_sequence(&text, &["task 1 stopped.", &again]);
+    lacks(&text, BACK);
+}
+
+/// A changed paper stopped the goal. Then the part of a task also tells the
+/// person to put that paper back. After `clean` of the goal, no text tells this.
+#[test]
+fn a_goal_with_a_changed_paper_cannot_continue_after_clean() {
+    let dir = project();
+    let (goal, name) = goal_with_page(&dir, PROBLEM);
+    set(&goal, "note", paper_note());
+    let failed = json!({name.as_str(): "the disk is full"});
+    set(&goal, "goal_failed", failed);
+    let page = goal.join("plan.md");
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(&said, &["Status:   Stopped\n", BACK]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["the goal stopped.", BACK, "Next: ", BACK]);
+
+    good(&dir, &["clean", GOAL]);
+    let resume = format!("codeumbrella resume {GOAL}");
+    let said = good(&dir, &["status", GOAL]);
+    in_sequence(&said, &["Status:   Stopped\n", NO_WORK]);
+    let text = fs::read_to_string(&page).expect("read the page");
+    in_sequence(&text, &["cannot continue"]);
+    for shown in [&said, &text] {
+        lacks(shown, BACK);
+        lacks(shown, &resume);
+    }
+    let said = refused(&dir, &["resume", GOAL]);
+    in_sequence(&said, &[GOAL, "cannot continue"]);
+}
+
+/// The run has a PR and no record of a merge. `requeue` needs the word of the
+/// person about that PR, and after `clean` no text names `resume`.
+#[test]
+fn a_run_with_a_pr_has_its_correct_next_step_after_clean() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    from_queue(&run);
+    with_pull_request(&run);
+    let resume = format!("codeumbrella resume {ID}");
+    let again = format!("codeumbrella requeue {ID} --not-merged");
+    let said = refused(&dir, &["requeue", ID]);
+    in_sequence(&said, &["has a PR", &resume, &again]);
+
+    good(&dir, &["clean", ID]);
+    let said = good(&dir, &["status", ID]);
+    let next = "PR on GitHub. If it merged, its task is complete.";
+    in_sequence(&said, &[NO_WORK, next, &again]);
+    lacks(&said, &resume);
+    let said = refused(&dir, &["requeue", ID]);
+    in_sequence(&said, &["has a PR", "its task is complete", &again]);
+    lacks(&said, &resume);
+    let said = good(&dir, &["requeue", ID, "--not-merged"]);
+    in_sequence(&said, &["Requeued: 01-a.txt\n"]);
+    let said = good(&dir, &["status", ID]);
+    in_sequence(&said, &[NO_WORK, TEXT_AT]);
+    lacks(&said, "codeumbrella requeue");
+}
+
+/// A run has a known PR only with the file `pushed` and a PR link in its log.
+/// With only one of the two, `requeue` needs no word about a PR.
+#[test]
+fn a_run_with_no_known_pr_gets_the_usual_requeue_after_clean() {
+    for is_pushed in [true, false] {
+        let dir = project();
+        let run = stopped(&dir, PROBLEM);
+        from_queue(&run);
+        with_pull_request(&run);
+        if is_pushed {
+            fs::write(run.join("log.jsonl"), "").unwrap();
+        } else {
+            fs::remove_file(run.join("pushed")).unwrap();
+        }
+        good(&dir, &["clean", ID]);
+        let said = good(&dir, &["status", ID]);
+        let next = format!("{NO_WORK}To start the task again: codeumbrella requeue {ID}\n");
+        in_sequence(&said, &[&next, "More:     "]);
+        lacks(&said, "PR on GitHub");
+        let said = good(&dir, &["requeue", ID]);
+        in_sequence(&said, &["Requeued: 01-a.txt\n"]);
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1314,11 +2142,192 @@ fn clean_names_the_run_before_an_error() {
     in_sequence(&said, &["Stopped:  ", "Removes:  ", "Not cleaned: "]);
 }
 
+/// A usual complete run has the file `merged`. It has no next worker, so its
+/// rules go away too.
 #[test]
 fn clean_does_not_name_a_complete_run() {
     let dir = project();
-    let run = record(&dir, ID, "Done", &[("started", ""), ("done", "")]);
-    let said = good(&dir, &["clean"]);
-    lacks(&said, ID);
+    for is_merged in [true, false] {
+        let run = record(&dir, ID, "Done", &[("started", ""), ("done", "")]);
+        with_rules(&run);
+        if is_merged {
+            common::merge_record(&run);
+        }
+        let said = good(&dir, &["clean"]);
+        lacks(&said, ID);
+        gone(&run, &said);
+        has_rules(&run, false, &said);
+    }
+}
+
+/// The file `approved-rules.full` goes away first. So no folder with only a
+/// part of the rules looks complete.
+#[test]
+fn clean_removes_the_rules_of_a_stopped_run() {
+    let dir = project();
+    for args in [&["clean"][..], &["clean", ID]] {
+        let run = stopped(&dir, PROBLEM);
+        with_rules(&run);
+        let said = good(&dir, args);
+        let rows = RULES.map(|name| removes(&run, name, "0 MB"));
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        in_sequence(&said, &rows);
+        gone(&run, &said);
+        has_rules(&run, false, &said);
+        cannot_continue(&dir, ID);
+    }
+}
+
+/// The rules are a full copy of the project files, so their size counts.
+#[test]
+fn the_freed_space_has_the_size_of_the_rules() {
+    let dir = project();
+    for name in ["clean", "stop"] {
+        let run = ready_for(&dir, name);
+        with_rules(&run);
+        large(&run.join(RULES[0]), 1_000_000);
+        large(&run.join(RULES[1]).join("big"), 4_000_000);
+        large(&run.join(RULES[3]).join("big"), 5_000_000);
+        let said = good(&dir, &[name, ID]);
+        let sizes = [(0, "1 MB"), (1, "4 MB"), (3, "5 MB")];
+        let rows = sizes.map(|(n, size)| removes(&run, RULES[n], size));
+        in_sequence(&said, &[&rows[0], &rows[1], &rows[2]]);
+        // The folders `work` and `clean` have 3 MB.
+        in_sequence(&said, &[&rows[2], "Freed:    13 MB\n"]);
+        has_rules(&run, false, &said);
+    }
+}
+
+/// An earlier version continued the run after `clean`. No command could write
+/// the event of its next stop, so the newest event is `resumed`.
+#[test]
+fn clean_closes_a_run_that_continued_after_its_close() {
+    let dir = project();
+    let after = [PROBLEM, CLOSED, ("resumed", "")];
+    let run = record(&dir, ID, "Stopped", &[&ASKED[..], &after].concat());
+    with_rules(&run);
+    let said = good(&dir, &["clean", ID]);
+    assert_eq!(count(&run, "closed"), 2, "{said}");
     gone(&run, &said);
+    has_rules(&run, false, &said);
+    cannot_continue(&dir, ID);
+}
+
+#[test]
+fn clean_keeps_the_rules_if_their_first_file_stays() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    with_rules(&run);
+    let full = run.join(RULES[0]);
+    set_flag(&full, "uchg");
+    let clean = cu(&dir, &["clean", ID]);
+    let status = cu(&dir, &["status", ID]);
+    // The guard of the temp folder must be able to remove the file.
+    set_flag(&full, "nouchg");
+    let said = all(&clean);
+    assert_eq!(clean.status.code(), Some(1), "{said}");
+    let error = format!("Not cleaned: {ID}: {}: ", full.display());
+    in_sequence(&said, &[&error]);
+    has_rules(&run, true, &said);
+    in_sequence(&all(&status), &["Status:   Stopped\n", &part()]);
+    let said = good(&dir, &["clean", ID]);
+    has_rules(&run, false, &said);
+    gone(&run, &said);
+    cannot_continue(&dir, ID);
+}
+
+/// The steps after the merge can continue with no `work`. But each worker of
+/// these steps reads the rules.
+#[test]
+fn clean_keeps_the_rules_of_a_run_that_merged() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    with_rules(&run);
+    common::merge_record(&run);
+    let said = good(&dir, &["clean", ID]);
+    gone(&run, &said);
+    has_rules(&run, true, &said);
+    in_sequence(&good(&dir, &["status", ID]), &[OFFER, RULE]);
+    let said = good(&dir, &["resume", ID]);
+    in_sequence(&said, &["Status:   Waiting\n"]);
+    has_rules(&run, true, &said);
+}
+
+/// With no event `closed`, `resume` continues the run. So the run keeps all
+/// that its next worker uses.
+#[test]
+fn clean_that_cannot_write_its_event_keeps_the_folders_and_the_rules() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    with_rules(&run);
+    let file = run.join("events.jsonl");
+    set_mode(&file, 0o400);
+    for args in [&["clean"][..], &["clean", ID]] {
+        let said = refused(&dir, args);
+        let error = format!("Not closed: {ID}: ");
+        in_sequence(&said, &[&error]);
+        let error = format!("Not cleaned: {ID}: ");
+        in_sequence(&said, &[&error]);
+        lacks(&said, "Removes:");
+        kept(&run, &said);
+        has_rules(&run, true, &said);
+    }
+    in_sequence(&good(&dir, &["status", ID]), &[OFFER, RULE]);
+    set_mode(&file, 0o600);
+    let said = good(&dir, &["clean", ID]);
+    gone(&run, &said);
+    has_rules(&run, false, &said);
+}
+
+/// `clean` with no run id keeps all of a stopped goal and its open task runs.
+/// With the id of the goal, it removes the rules of the goal only.
+#[test]
+fn clean_keeps_the_rules_of_a_stopped_goal_and_its_open_task_runs() {
+    let dir = project();
+    let goal = stopped_goal(&dir);
+    let task = task_run(&dir, "Stopped", &[&ASKED[..], &[PROBLEM]].concat());
+    with_rules(&goal);
+    with_rules(&task);
+    let said = good(&dir, &["clean"]);
+    for run in [&goal, &task] {
+        kept(run, &said);
+        has_rules(run, true, &said);
+    }
+    let said = good(&dir, &["clean", GOAL]);
+    gone(&goal, &said);
+    has_rules(&goal, false, &said);
+    kept(&task, &said);
+    has_rules(&task, true, &said);
+}
+
+/// An earlier version cleaned this run and did not remove the rules.
+#[test]
+fn clean_removes_the_rules_of_a_run_from_an_earlier_version() {
+    let dir = project();
+    let events = [&ASKED[..], &[PROBLEM, CLOSED]].concat();
+    let run = record(&dir, ID, "Stopped", &events);
+    for name in ["work", "clean"] {
+        fs::remove_dir_all(run.join(name)).unwrap();
+    }
+    with_rules(&run);
+    in_sequence(&good(&dir, &["status", ID]), &[&part()]);
+    let said = good(&dir, &["clean"]);
+    has_rules(&run, false, &said);
+    assert_eq!(count(&run, "closed"), 1, "{said}");
+    cannot_continue(&dir, ID);
+}
+
+/// A link at the path of the rules goes away. Its target stays.
+#[test]
+fn clean_follows_no_link_at_the_path_of_the_rules() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    let other = dir.join("other");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join("file"), "x").unwrap();
+    symlink(other.join("file"), run.join(RULES[0])).unwrap();
+    symlink(&other, run.join(RULES[1])).unwrap();
+    let said = good(&dir, &["clean", ID]);
+    has_rules(&run, false, &said);
+    assert!(other.join("file").is_file(), "the target is gone: {said}");
 }

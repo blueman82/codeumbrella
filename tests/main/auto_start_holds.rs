@@ -8,6 +8,7 @@
 
 use crate::common;
 
+use codeumbrella::log;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -344,10 +345,12 @@ fn clean_with_no_automatic_start_closes_and_prints_no_line() {
     }
 }
 
-/// `clean` can read the events, but it cannot write into the file.
+/// `clean` can read the events, but it cannot write into the file. The run has
+/// no folder that `clean` must keep, so the exit code is good.
 #[test]
 fn clean_that_cannot_write_the_event_does_not_end_the_hold() {
     let (dir, run) = with_fault();
+    fs::remove_dir_all(run.join("work")).unwrap();
     put(&dir, FIRST);
     let events = run.join("events.jsonl");
     let mode = fs::Permissions::from_mode(0o444);
@@ -363,16 +366,17 @@ fn clean_that_cannot_write_the_event_does_not_end_the_hold() {
     holds(&dir, &run);
 }
 
-/// `resume` continues the closed run. It stops with a fault again, so the
-/// event `closed` comes before the last `stopped`.
+/// An earlier version continued a closed run. It stopped with a fault again,
+/// so the event `closed` comes before the last `stopped`.
 #[test]
 fn a_new_fault_after_the_close_holds_the_starts() {
     let (dir, run) = with_fault();
     good(&dir, &AUTO_CLEAN);
     assert_eq!(last_line(&dir), on(0));
-    with_bad(&dir, &run, || {
-        good(&dir, &["resume", id(&run)]);
-    });
+    let resumed = json!({"step": "work", "by": "person"});
+    log::event(&run, "resumed", resumed);
+    let stopped = json!({"step": "work", "why": "problem"});
+    log::event(&run, "stopped", stopped);
     put(&dir, FIRST);
     holds(&dir, &run);
 }

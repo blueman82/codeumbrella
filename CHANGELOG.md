@@ -6,6 +6,21 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
+- `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files. A stopped run that merged keeps them.
+- `codeumbrella stop` keeps the folders of a run that opens its PR at that time.
+
+### Fixed
+
+- After a removal that failed, `status` and `requeue` name a next step that works.
+- `status` of a run or a goal after `clean` no longer offers `resume`. A run that merged keeps that offer.
+- After `clean` of a goal, `queue`, `run --next` and the page `plan.md` no longer say that it starts its tasks.
+- A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
+
+## [0.34.0] - 2027-01-01
+
 ### Added
 
 - The monitoring shows the processor use of no known task. Start the metrics exporter again for this.
@@ -1955,7 +1970,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.3...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.34.0...master
+
+[0.34.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.34.0
 
 [0.33.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.3
 

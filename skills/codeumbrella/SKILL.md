@@ -17,7 +17,14 @@ You are the window between the person and that command. You do not do the task. 
 4. The sheet sets the provider of each worker, also in a Codex chat. Add no option for it.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
-6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. Before `stop`, tell the person that the folders of a usual run go away. Work that is only there goes away too. Some runs keep their folders. They are a goal and a task run of an open goal. They are also a merged run and a run with an open PR. `stop` also ends a run that waits at a question. After `stop`, tell the person each line `Removes:`, `Unpushed:` and `Not cleaned:`. Offer the next step that the status text names, and start it only after a yes. Offer `clean` only for a run that keeps its folders. Tell with each offer of `clean` that it also ends the hold of a run with a fault. Run it only after a yes. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
+6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run.
+   - An AI does not stop a run by its own decision. Run it with no sandbox.
+   - Before `stop`, tell the person that the folders of a usual run go away. Work that is only there goes away too.
+   - Some runs keep their folders. They are a goal and a task run of an open goal. They are also a merged run and a run with an open PR. A run that opens its PR at that time also keeps them.
+   - `stop` also ends a run that waits at a question. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
+   - After `stop`, tell the person each line `Removes:`, `Unpushed:` and `Not cleaned:`. Offer the next step that the status text names, and start it only after a yes.
+   - If a folder stays, the next step is `codeumbrella clean <run id>`. Else offer `clean` only for a run that keeps its folders.
+   - Tell with each offer of `clean` that it also ends the hold of a run with a fault. Run it only after a yes.
 
 ## Before the first command
 
@@ -266,7 +273,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - The supervisor can do a stopped step again after the line `Start again:` of the inspector. You do not have that right. You run `resume` only after the person says yes, or for a `known cause`.
 - Status `Stopped` at the step `check_no`: read the last `check_no` line of `log.jsonl`. Tell the person each point that is `not found` or `not kept`.
 - If that last `check_no` line is good, tell the person that the count of checks is full.
-- If the note says that a paper is not as its writer left it, `resume` does not help. A person must put the paper back first, or start a new run.
+- If the note says that a paper is not as its writer left it, `resume` does not help. A person must put the paper back first, or start a new run. After `clean` of the run, only a new run helps, and `status` tells how to start the task again.
 - If the step `open_pr` stopped the run after a bad `find_pr`, read the note. A paper `pr` with a link is refused, so only the files of the paper go to GitHub. Show this to the person.
 - `open_pr` also stops the run if `body.md` has a heading `## For the person` or `## PR text checklist`. That text did not go to GitHub. Show the person the heading in the note, and offer the next step.
 - `open_pr` also stops the run if `body.md` has an HTML comment, that is `<!--` out of code. That text did not go to GitHub. Show the person the note, and offer the same next step.
@@ -293,7 +300,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - The block `conductor` turns the conductor on. It is one line at the top of `graph.yaml`: `conductor: {max_runs: 2, after: queue_tasks, next: open_trial, again: copy_trial}`. Add it only when the person says so.
 - With the block, the yes at `look_at_tasks` also starts the runs of the tasks. Do not use `run --next` for them.
 - Status `Waiting` at the step `approve_goal`: show the person the note with the examples and the PR link. Read the full result of `show_goal` in `log.jsonl`. Show the person each line of its lists of manual steps, lines `Not run:` and changed tests. Run no command from them. Answer only with the word of the person.
-- With the block, a task run can stop or wait. `status` of the goal shows the cause and the next commands. For a stopped task run, use `resume` or `requeue` for it, and then `resume` of the goal. Run each one only after the person says yes. Change no `state.json`.
+- With the block, a task run can stop or wait. `status` of the goal shows the cause and the next commands. For a stopped task run, use `resume` or `requeue` for it, and then `resume` of the goal. After `clean` of that task run, `resume` does not work for it, and `requeue` does. Run each one only after the person says yes. Change no `state.json`.
 - A yes at `look_at_tasks` puts the tasks into the queue. A no gives the text of the person to the worker, which writes a new list.
 - After three bad lists, the note shows the list and not the fault. Read the last line of `sequence_tasks` in `log.jsonl`.
 - Status `Done` of a goal with the block `conductor`: tell the person that the PR of the goal merged. Tell the person to run `git pull`.
@@ -302,15 +309,16 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 
 ## Clean up
 
-The command `codeumbrella clean` removes the copies `work` and `clean` of ended runs, and the marked temp folders of their workers. It keeps the copies of a stopped goal and its open task runs.
+The command `codeumbrella clean` removes the copies `work` and `clean` of ended runs, and the marked temp folders of their workers. It also removes their rule files `approved-rules`, but a merged run that is `Stopped` keeps them. It keeps the copies of a stopped goal and its open task runs.
 
 - After status `Done`, run `codeumbrella clean <run id>`.
 - After status `Stopped`, run it only when the person says that the run ends.
 - `clean` also ends the hold of a run with a fault, so use it only as these rules tell.
 - Tell the person each line `Closed:`, `Stopped:`, `Removes:`, `Unpushed:` and `Not cleaned:` of `clean`.
 - Tell the person the freed space in one line, from the line `Freed:`.
-- `resume` refuses a run that the person stopped, if its folder `work` is gone. With the file `merged`, `resume` continues such a run.
-- After `clean` of a run with a different cause, `resume` works. But a step that uses the removed copies stops the run again.
+- After `clean`, a run or a goal cannot continue, and `resume` refuses it. With the file `merged`, `resume` continues such a run.
+- `resume` also refuses a run that the person stopped, if its folder `work` is gone.
+- If `status` says that some folders stay, offer `codeumbrella clean <run id>`. Run it only after a yes.
 - Run `codeumbrella clean` with no run id only when the person tells you to.
 - If `run` gives the error for free space, tell the person that error. The limit is 10 GB, and `--min-free-gb <number>` sets a different one.
 - Then offer to run `codeumbrella clean`. Tell the person that it also ends the hold of a run with a fault. Run it only after a yes.

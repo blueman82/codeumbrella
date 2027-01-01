@@ -193,7 +193,7 @@ The path has six parts. Each part has its own diagram below.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
 - Then the step `clean_up` removes the two copies `work` and `clean`, and `approved-rules`. The notebook, the log and the papers stay.
-- A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them.
+- A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them, so it refuses a run after `clean`.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
 - A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. With no line `auto_start` in the sheet, the supervisor does not start a queue task by itself. With that line, the end of a command starts the next one. With the block `conductor`, the yes to the list of a goal starts its runs.
 - A run from the queue stops at `look_at_tests`, as each run does.
