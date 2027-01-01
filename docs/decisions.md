@@ -4313,7 +4313,7 @@ A task did work a second time that an earlier task had merged. There were two ca
 
 The numbers of the task, from 1 January 2027:
 
-- 1106 opened hits came from a chat in the project folder, 301 from the same run and 0 from an earlier run. For 487 hits, the source is not known.
+- Of the opened hits, 1106 came from the project folder and 301 from the same run. None came from an earlier run. For 487 hits, the source is not known.
 - A test task was a `git push` error that PR 331 repaired. Its two searches found nothing of that run. With `--all-projects`, they gave it at position 2.
 - 90 of 92 tasks since 29 December 2026 had a line `Files:`.
 
@@ -4335,7 +4335,7 @@ The limits:
 - A page of the second search used 0.9 to 4 seconds. The maximum is 16 texts x 3 pages.
 - The selection uses only the folder of a chat. A chat of this project can contain text of a different project.
 
-The planner can stop a task whose work the code has. Its summary starts with `Merged before:`.
+The planner can stop a task when the code has its work. Its summary starts with `Merged before:`.
 
 These sentences of D105 no longer apply:
 

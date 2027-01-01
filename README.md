@@ -152,7 +152,7 @@ A run can stop with `Merged before:` in its note, because the code possibly has 
 - If the work is done, run `codeumbrella clean <run id>`. Then remove the line `Needs:` with its name from each task that waits.
 - If the work is not done, add the corrected task to the queue with [`add`](monitoring/README.md), as each new task. Put its new name into each line `Needs:` that had the name from before. Then run `codeumbrella clean <run id>`.
 - Do not use `requeue`, because it starts the same text again.
-- Do not change the text of a task of a goal. You decide if the goal stops.
+- Do not change the text of a task of a goal. You select if the goal stops.
 
 A new task needs a new file name. The check uses the newest run that had that name, so a name that you use again can free a task by error. `codeumbrella queue` and `run --next` show the run that freed a task.
 
