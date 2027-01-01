@@ -4480,7 +4480,7 @@ The compared solutions:
 - Used: make all searches first. Then open the first hit of each search before a second hit.
 - Refused: a part of the limit for each type of search. The first error texts can then use the part of the last one.
 - Refused: a part of the limit for each text. With 16 texts, one answer and one hit fill a part.
-- Refused: one opened hit for each search. With 16 texts, the hits are still more than the limit.
+- Refused: one opened hit for each search. With 16 texts, the hits stay above the limit.
 - Refused: a larger limit. The count gives no cause for it.
 
 The date of a run comes from the Unix seconds in its run id, in UTC. We rejected the time of the chat, because a run can work for more than one day.
@@ -4495,7 +4495,7 @@ One try with the task of run-1798825845-4373 and the store of this computer:
 Known limits:
 
 - A task with many texts opens fewer hits for its first line than before.
-- The last texts of a large task can have no opened hit. The hit still shows its run id and its date.
+- The last texts of a large task can have no opened hit. Its line shows the run id and the date.
 - More searches can make the step slower.
 
 Rule: `docs/rules/sheet.md`, the lines with the mark D235.
