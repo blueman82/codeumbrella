@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.32.3] - 2027-01-01
 
+### Changed
+
+- Breaking: a message that proved an answer in one run is no proof in a different run of the project. Give the words again then.
+
+## [0.32.3] - 2027-01-01
+
 ### Fixed
 
 - Comments on earlier merged PRs can no longer hide the checks of the last merge. Run `codeumbrella init --update` for this step.
