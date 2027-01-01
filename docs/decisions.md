@@ -3609,38 +3609,6 @@ These sentences no longer apply:
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D210.
 
-## D211. A worker cannot hide a bad correction of the changelog
-
-Date: 31 December 2026.
-
-The cause: the check in `take_master` ran before the fetch and read `origin/master` of the work copy. A worker could move that ref. Git also read a tag or a branch with that name first. A trial gave a good result for each of these bad corrections. With an accepted proof, the run could also go to `plan` with no check.
-
-The selected solutions:
-
-- The check before `plan` is in `look_for_outdated_test`. It is smaller than a new step, and it changes no path of the sheet.
-- That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
-- The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
-- After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
-- One shell function looks for links in the folder `.git` of the work copy. The two steps use it before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
-- `take_master` refuses a symbolic ref at a name of its fetch.
-
-The rejected solutions:
-
-- A new step between `fix_merge` and `look_for_outdated_test`.
-- A fetch from the copy `clean` in that step, with a different `GIT_ALLOW_PROTOCOL`.
-- The script gets the run branch as one more word.
-- The error tells the person to make a new commit. It is only a text and stops no error.
-- `take_master` removes that symbolic ref. Git then removes the log of the ref too, and that log can be a file of a different project.
-
-The known limit: the check trusts the git objects of the work copy, as before.
-
-This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
-
-- "It then checks the correction before it fetches."
-- "A new commit of the person ends the check."
-
-Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D211.
-
 ## D211. Two attackers examine a plan at the same time
 
 Date: 1 January 2027.
@@ -3702,3 +3670,35 @@ This change ends or changes these sentences:
 - D207, first known limit: "A chat can write an incorrect start or an incorrect quote. No check finds it."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D212.
+
+## D213. A worker cannot hide a bad correction of the changelog
+
+Date: 31 December 2026.
+
+The cause: the check in `take_master` ran before the fetch and read `origin/master` of the work copy. A worker could move that ref. Git also read a tag or a branch with that name first. A trial gave a good result for each of these bad corrections. With an accepted proof, the run could also go to `plan` with no check.
+
+The selected solutions:
+
+- The check before `plan` is in `look_for_outdated_test`. It is smaller than a new step, and it changes no path of the sheet.
+- That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
+- The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
+- After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
+- One shell function looks for links in the folder `.git` of the work copy. The two steps use it before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
+- `take_master` refuses a symbolic ref at a name of its fetch.
+
+The rejected solutions:
+
+- A new step between `fix_merge` and `look_for_outdated_test`.
+- A fetch from the copy `clean` in that step, with a different `GIT_ALLOW_PROTOCOL`.
+- The script gets the run branch as one more word.
+- The error tells the person to make a new commit. It is only a text and stops no error.
+- `take_master` removes that symbolic ref. Git then removes the log of the ref too, and that log can be a file of a different project.
+
+The known limit: the check trusts the git objects of the work copy, as before.
+
+This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
+
+- "It then checks the correction before it fetches."
+- "A new commit of the person ends the check."
+
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D213.

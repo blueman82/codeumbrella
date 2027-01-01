@@ -6,6 +6,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- An AI can no longer hide an incorrect or removed changelog entry from the check of its correction. Run `codeumbrella init --update`.
+- A link or a file `commondir` in `.git` of a work copy stops the steps `take_master` and `look_for_outdated_test`. So git does not write into a different project there. Run `codeumbrella init --update`.
+
+## [0.29.0] - 2027-01-01
+
 ### Changed
 
 - Breaking: `codeumbrella answer` refuses a permission with words that you did not write. It looks for the words in your Claude chats of the project, from the time of the run. It also refuses a no with `The person gave this no.` and no proof, and the error tells how to send it. Run `monitoring/hollis/switch on`, so that Hollis starts again.
@@ -15,13 +22,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
-
-## [0.27.1] - 2027-01-01
-
-### Fixed
-
-- An AI can no longer hide an incorrect or removed changelog entry from the check of its correction. Run `codeumbrella init --update`.
-- A link or a file `commondir` in `.git` of a work copy stops the steps `take_master` and `look_for_outdated_test`. So git does not write into a different project there. Run `codeumbrella init --update`.
 
 ## [0.27.1] - 2027-01-01
 
@@ -1850,10 +1850,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.27.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/92687946686025b3a41c408dc4cbca5c6abff0d4...master
 
-[0.27.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.27.1
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.28.0...master
+[0.29.0]: https://github.com/blueman82/codeumbrella/commit/92687946686025b3a41c408dc4cbca5c6abff0d4
 
 [0.28.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.28.0
 
