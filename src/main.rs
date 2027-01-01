@@ -4365,7 +4365,7 @@ fn task_parts(
 }
 
 /// Puts the step of the person for the status of the goal into `yours`.
-fn goal_step(goal: &Run, yours: &mut Vec<String>) -> Result<()> {
+fn goal_step(goal: &Run, yours: &mut Vec<String>) {
     let id = run_id(&goal.dir);
     let at = goal.state.at.as_deref().unwrap_or_default();
     match (goal.state.status, cleaned(goal).ok().flatten()) {
@@ -4393,7 +4393,6 @@ fn goal_step(goal: &Run, yours: &mut Vec<String>) -> Result<()> {
         )),
         (Status::Running | Status::Done, None) => {}
     }
-    Ok(())
 }
 
 /// The full text of the page of the goal in `dir`. It also writes the goal
@@ -4458,7 +4457,7 @@ fn page_text(dir: &Path, graph: Option<&Graph>) -> Result<String> {
             ));
         }
     }
-    goal_step(&goal, &mut yours)?;
+    goal_step(&goal, &mut yours);
     if yours.is_empty() {
         yours.push("nothing at this time.".to_owned());
     }
