@@ -489,7 +489,7 @@ def handler(o):
                 d.update(you=o.mind.you, ears=o.ears.ready(), mouth=o.mouth.ready(), order=o.acts.view(), speaks=self.speaks(), files=o.eyes.holds())
                 return self.reply(200, 'application/json', json.dumps(d).encode())
             if path == '/numbers.json':
-                charts = facts.numbers(o.hide_text)
+                charts = facts.parts(facts.numbers(o.hide_text))
                 steps = {r[x['columns'].index(k)] for x in charts for k in ('step', 'checker') if k in x['columns'] for r in x['rows']}
                 return self.reply(200, 'application/json', json.dumps(dict(charts=charts, steps={k: words.step(k)[1] for k in steps if k})).encode())
             if path == '/record.json':

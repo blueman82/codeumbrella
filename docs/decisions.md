@@ -4122,3 +4122,46 @@ The three projects in the list of projects of this computer have no `{...}` map 
 The work for these two conditions starts again when one of them occurs.
 
 Rule: `docs/rules/safety.md`, the line with the mark D225.
+
+## D226. The kernel gives the processor use of each task and of the computer
+
+Date: 1 January 2027.
+
+The cause: the tests start many commands that end almost immediately. The sum of `%cpu` of `ps` did not count them. In one measurement of 42 seconds, the sum did not have 58 percent of the use.
+
+The source for a task:
+
+- `proc_pid_rusage` of macOS, with `ctypes`. We use this one. It gives the time of a live command and the time of its ended children. For commands of the same user, no right of an administrator is necessary.
+- `ps -S` was rejected. It gives only one sum and no start number. So the exporter cannot tell if the parent got the time of an ended child.
+- More samples in each minute were rejected. They miss the commands between two samples.
+
+The source for the computer:
+
+- `host_statistics` with `HOST_CPU_LOAD_INFO`. We use this one. It starts no command.
+- `top -l 2` was rejected. It waits one second or more in each pass.
+
+How the exporter calculates the use:
+
+- The exporter compares two samples for each command. We use this one. An ended command that the earlier sample counted does not count again in its parent.
+- To compare only the sum of each task was rejected. The goal gets the full time of an ended task again. A killed group of commands makes the sum smaller.
+
+The time of the local checks: `log.jsonl` has it today, because the field `seconds` of a step has no waits. So the sheet does not change, and earlier runs also get rows.
+
+Hollis adds all rows of a chart. So its page gets no row `all of the computer`. The other rows give that total.
+
+The measurements:
+
+- One command started 200 short children. `ended` gave 3.304 seconds, and `getrusage` gave 3.308 seconds. `own`, which is all that `ps` shows, gave 0.228 seconds.
+- In 20 seconds, the ticks grew by 99.8 for each of 12 cores in each second.
+- One pass took 1.22 seconds before the change and 1.30 seconds after it. These are the middle values of five passes. The sandbox refused `ps` in the two measurements.
+- One call of `read_kernel` with 300 numbers took 0.27 milliseconds. Each number was that of the command that measured.
+
+The known limits:
+
+- The list of the times that the exporter cannot get is in `monitoring/README.md`.
+- If a command ignores `SIGCHLD`, macOS adds the time of its ended child two times. That number is too high.
+
+These sentences of D200 are not correct after this change:
+
+- "The exporter reads the tools of the computer and the `trace` files."
+- "A test run is one Bash command that starts with the mark `: test_command; `, as for the supervisor."
