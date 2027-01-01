@@ -275,12 +275,12 @@ steps:
   # `set_version` stops such a run. The command runs no part of the task.
   #
   # The step then writes the folder `approved-rules` of the run folder. It has
-  # each `.md` file of the commit where the run starts. These are the
-  # `AGENTS.md` and `CLAUDE.md` files and the pages that they can name. The
-  # workers read their rules there, and no worker can write it. A
-  # `CLAUDE.md` with only `@AGENTS.md`, or with the text of the `AGENTS.md` of
-  # its folder, is not there. An error empties the folder `work` and stops the
-  # run.
+  # each file of the commit where the run starts. So it has the rules files
+  # and each page that they can name, with the folder links of the commit. The
+  # workers read their rules there, and no worker can write it. The file
+  # `approved-rules.full` tells that the folder has each file. A `CLAUDE.md`
+  # with only `@AGENTS.md`, or with the text of the `AGENTS.md` of its folder,
+  # is not there. An error empties the folder `work` and stops the run.
   #
   # A task run of a goal starts at the trial branch, which the person did not
   # see. So its folder comes from the default branch, at the commit that the
@@ -338,45 +338,174 @@ steps:
           }
         - &approved_rules |
           # `approved_rules <repository> <commit>` writes the folder
-          # `approved-rules` of the run folder. It has each `.md` file of the
-          # commit, so also each page that a rules file names. A `CLAUDE.md`
-          # with only `@AGENTS.md`, or with the text of the `AGENTS.md` of its
-          # folder, is not there. The list is first in `approved-rules.new`. So after an
-          # error, the folder of before stays.
+          # `approved-rules` of the run folder. It has each file of the
+          # commit, so also each page that a rules file names. A link to a
+          # file is a plain file there, and a link to a folder stays a link.
+          # A `CLAUDE.md` with only `@AGENTS.md`, or with the text of the
+          # `AGENTS.md` of its folder, is not there. The step builds the
+          # folder in `approved-rules.new`. So after an error, the folder of
+          # before stays. The file `approved-rules.full` tells that the folder
+          # has each file.
           approved_rules() (
             g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
             r=.codeumbrella/runs/{run}
-            new=$r/approved-rules.new
+            tmp=$PWD/$r/approved-rules.new
+            new=$tmp/approved-rules
             old=$r/approved-rules.old
             top=$r/approved-rules
-            rm -rf "$new" "$old" || exit 1
-            $g -C "$1" ls-tree -r -z --name-only "$2" > "$new.names" || exit 1
+            rm -rf "$tmp" "$old" || exit 1
+            mkdir "$tmp" "$new" || exit 1
+            objects=$($g -C "$1" rev-parse --git-path objects) || exit 1
+            objects=$(cd "$1" && cd "$objects" && pwd) || exit 1
+            format=$($g -C "$1" rev-parse --show-object-format) || exit 1
+            $g -C "$1" --no-replace-objects ls-tree -r -t -z --full-tree "$2" > "$tmp/names" || exit 1
             export LC_ALL=C
-            # One name on each line. A line end in a name becomes the byte 1.
-            tr '\n\000' '\001\n' < "$new.names" > "$new.lines" || exit 1
-            grep -E '\.md$' "$new.lines" > "$new.list" || [ $? = 1 ] || exit 1
-            mkdir "$new" || exit 1
+            # One entry on each line. A line end in a name becomes the byte 1.
+            tr '\n\000' '\001\n' < "$tmp/names" > "$tmp/list" || exit 1
+            : > "$tmp/folders" && : > "$tmp/links" && : > "$tmp/targets" &&
+              : > "$tmp/claude" && : > "$tmp/folder-links" || exit 1
             # The bytes of the control characters U+0080 to U+009F.
             c2=$(printf '\302') lo=$(printf '\200') hi=$(printf '\237')
-            # `AGENTS.md` of a folder comes before its `CLAUDE.md`.
-            while IFS= read -r f; do
+            tab=$(printf '\t')
+            skip() { printf 'Not in approved-rules: %s\n' "$1"; }
+            # folder <path> makes a folder of the commit. It gives 1 if the
+            # disk has a file at that name.
+            folder() {
+              [ ! -d "$new/$1" ] || return 0
+              mkdir -p "$new/$1" && return
+              x=$new/$1
+              while [ ! -e "$x" ] && [ ! -L "$x" ]; do x=${x%/*}; done
+              [ ! -d "$x" ] || exit 1
+              return 1
+            }
+            # free <path>: the folder of the path is there, and its name is
+            # not there. A disk can have one path for two names.
+            free() {
+              case $1 in */*) folder "${1%/*}" || return 1 ;; esac
+              [ ! -e "$new/$1" ] && [ ! -L "$new/$1" ]
+            }
+            # First each plain file, as an empty file that keeps its name.
+            while IFS= read -r line; do
+              f=${line#*"$tab"} mode=${line%% *}
               case /$f in
                 *[[:cntrl:]]* | *"$c2"[$lo-$hi]* | *//* | */./* | */../*)
-                  found= f=$(printf '%s' "$f" | sed "s/$c2[$lo-$hi]/?/g; s/[[:cntrl:]]/?/g") ;;
+                  [ "$mode" = 040000 ] || skip "$(printf '%s' "$f" | sed "s/$c2[$lo-$hi]/?/g; s/[[:cntrl:]]/?/g")"
+                  continue ;;
+              esac
+              case $mode in
+                040000) printf '%s\n' "$f" >> "$tmp/folders" || exit 1 ;;
+                120000) printf '%s\n' "$line" >> "$tmp/links" || exit 1 ;;
+                160000) skip "$f" ;;
                 *)
-                  # A link gives its file, if the commit has that file.
-                  found=$(printf '%s:%s\n' "$2" "$f" | $g -C "$1" cat-file --follow-symlinks --batch-check='%(objecttype) %(objectname)') || exit 1 ;;
+                  free "$f" || { skip "$f"; continue; }
+                  : > "$new/$f" || exit 1
+                  printf '%s\000' "$line" >&3 || exit 1
+                  case /$f in */CLAUDE.md) printf '%s\n' "$f" >> "$tmp/claude" || exit 1 ;; esac ;;
               esac
-              case $found in
-                "blob "*) ;;
-                *) printf 'Not in approved-rules: %s\n' "$f"; continue ;;
+            done < "$tmp/list" 3> "$tmp/plain"
+            # Git writes the plain files in one start, with the bytes of the
+            # commit. It uses a git folder with no setting and no filter.
+            $g init --quiet --bare --template= --object-format="$format" "$tmp/git" || exit 1
+            mkdir -p "$tmp/git/info" || exit 1
+            echo '* -text -eol -ident -filter -working-tree-encoding' > "$tmp/git/info/attributes" || exit 1
+            own() {
+              GIT_DIR=$tmp/git GIT_OBJECT_DIRECTORY=$objects GIT_INDEX_FILE=$tmp/index \
+                GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 \
+                $g -c core.attributesFile=/dev/null -c core.autocrlf=false -c core.precomposeunicode=false "$@"
+            }
+            own update-index -z --index-info < "$tmp/plain" || exit 1
+            own --work-tree="$new" checkout-index --all --force || exit 1
+            # Then each folder, so no later write goes through a link.
+            while IFS= read -r f; do folder "$f" || :; done < "$tmp/folders"
+            # The target of each link, from the commit.
+            while IFS= read -r line; do
+              f=${line#*"$tab"} id=${line%%"$tab"*}
+              to=$($g -C "$1" --no-replace-objects cat-file blob "${id##* }" && echo x) || exit 1
+              to=${to%x}
+              case $to in *[[:cntrl:]]*) to= ;; esac
+              printf '%s\t%s\n' "$f" "$to" >> "$tmp/targets" || exit 1
+            done < "$tmp/links"
+            # Where each link goes in the commit. Git does not follow a
+            # target such as `.` or `./a`, so `awk` does it.
+            awk '
+              function up(p) { if (!sub(/\/[^\/]*$/, "", p)) p = ""; return p }
+              function where(link,   at, todo, c, q, i, more, hops) {
+                at = up(link); todo = target[link]
+                if (todo == "" || todo ~ /^\//) return "N"
+                while (1) {
+                  i = index(todo, "/"); more = i > 0
+                  c = more ? substr(todo, 1, i - 1) : todo
+                  todo = more ? substr(todo, i + 1) : ""
+                  if (c == "..") {
+                    if (at == "") return "N"
+                    at = up(at)
+                  } else if (c != "" && c != ".") {
+                    q = at == "" ? c : at "/" c
+                    if (!(q in mode) || mode[q] == "160000") return "N"
+                    if (mode[q] == "040000") at = q
+                    else if (mode[q] == "120000") {
+                      if (++hops > 40 || target[q] == "" || target[q] ~ /^\//) return "N"
+                      todo = more ? target[q] "/" todo : target[q]
+                      continue
+                    } else return more ? "N" : "F " id[q]
+                  }
+                  if (!more) return "D"
+                }
+              }
+              FILENAME == ARGV[1] {
+                i = index($0, "\t"); split(substr($0, 1, i - 1), m, " ")
+                q = substr($0, i + 1); mode[q] = m[1]; id[q] = m[3]; next
+              }
+              { i = index($0, "\t"); q = substr($0, 1, i - 1); target[q] = substr($0, i + 1); links[++n] = q }
+              END { for (k = 1; k <= n; k++) print where(links[k]) "\t" links[k] }
+            ' "$tmp/list" "$tmp/targets" > "$tmp/found" || exit 1
+            # Each link to a file, as a plain file.
+            while IFS= read -r line; do
+              f=${line#*"$tab"} kind=${line%%"$tab"*}
+              case $kind in
+                N) skip "$f" ;;
+                F*)
+                  free "$f" || { skip "$f"; continue; }
+                  $g -C "$1" --no-replace-objects cat-file blob "${kind#F }" > "$new/$f" || exit 1
+                  case /$f in */CLAUDE.md) printf '%s\n' "$f" >> "$tmp/claude" || exit 1 ;; esac ;;
               esac
+            done < "$tmp/found"
+            # Then each link to a folder. A name that ends in `.md` gives no
+            # link.
+            target_of() {
+              while IFS= read -r row; do
+                case $row in "$1$tab"*) printf '%s' "${row#*"$tab"}"; return ;; esac
+              done < "$tmp/targets"
+            }
+            while IFS= read -r line; do
+              f=${line#*"$tab"} kind=${line%%"$tab"*}
+              [ "$kind" = D ] || continue
+              case $f in *.md) skip "$f"; continue ;; esac
+              free "$f" || { skip "$f"; continue; }
+              to=$(target_of "$f")
+              ln -s -- "$to" "$new/$f" || exit 1
+              printf '%s\n' "$f" >> "$tmp/folder-links" || exit 1
+            done < "$tmp/found"
+            # A disk with one path for two names can send a link out of the
+            # folder. Such a link goes away. One link can go through a
+            # different one, so the step looks again after each removal.
+            real=$(cd -P "$new" && pwd -P) || exit 1
+            again=1
+            while [ -n "$again" ]; do
+              again=
+              while IFS= read -r f; do
+                [ -L "$new/$f" ] || continue
+                at=$(cd -P "$new/$f" 2> /dev/null && pwd -P) || at=
+                case $at in "$real" | "$real"/*) continue ;; esac
+                rm "$new/$f" || exit 1
+                skip "$f"
+                again=1
+              done < "$tmp/folder-links"
+            done
+            # A `CLAUDE.md` goes away with the same text as `AGENTS.md`, or
+            # with only the import of that file.
+            while IFS= read -r f; do
               case $f in */*) d=${f%/*} ;; *) d=. ;; esac
-              mkdir -p "$new/$d" || exit 1
-              $g -C "$1" cat-file blob "${found#blob }" > "$new/$f" || exit 1
-              case ${f##*/} in CLAUDE.md) ;; *) continue ;; esac
-              # It goes away with the same text as `AGENTS.md`, or with only
-              # the import of that file.
               if cmp -s "$new/$f" "$new/$d/AGENTS.md" || awk '
                 { gsub(/^[[:space:]]+|[[:space:]]+$/, "") }
                 $0 != "" { n++; text = $0 }
@@ -384,10 +513,11 @@ steps:
               then
                 rm "$new/$f" || exit 1
               fi
-            done < "$new.list"
+            done < "$tmp/claude"
             [ ! -e "$top" ] || mv "$top" "$old" || exit 1
             mv "$new" "$top" || { [ ! -e "$old" ] || mv "$old" "$top"; exit 1; }
-            rm -rf "$old" "$new.names" "$new.lines" "$new.list"
+            echo "approved-rules has each file of the commit $2." > "$r/approved-rules.full" || exit 1
+            rm -rf "$old" "$tmp"
           )
           # For a new work copy `$1`. After an error, the folder is empty, so
           # the clone of the next start accepts it.
@@ -2119,8 +2249,9 @@ steps:
   # of the step.
   #
   # Before the first merge, the step writes the folder `approved-rules` again,
-  # from the commit in `default-commit.txt`. The folder has the rules files and
-  # the other `.md` pages. An error there stops the run.
+  # from the commit in `default-commit.txt`. The folder has each file of that
+  # commit. An error there stops the run. In a task run of a goal, the step
+  # first looks for the trial branch. With no such branch, it stops the run.
   # In a task run of a goal, that file has the commit of the trial branch. The
   # folder then comes from the newest commit of the default branch of
   # `origin`. With no such commit, the step stops the run before the merge.
@@ -2142,7 +2273,8 @@ steps:
           $g init --quiet "$c" || exit 2
           $g -C "$c" config include.path ../../../../../.git/config || exit 2
           $g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || { [ -z "$goal" ] || none; exit 2; }
-          $g -C "$c" remote set-head origin --auto || { [ -z "$goal" ] || none; exit 2; }
+          [ -z "$goal" ] || $g -C "$c" rev-parse --verify --quiet "refs/remotes/origin/codeumbrella/$goal" > /dev/null || { echo "cannot find the trial branch codeumbrella/$goal on origin. Put that branch back on origin at its last commit. Then run: codeumbrella resume {run}" >&2; exit 2; }
+          $g -C "$c" remote set-head origin --auto || exit 2
           eval "$3"
           clean_config "$w"
           # conflicts [<path>...]. `--cached` reads no file of the work copy.
@@ -5693,6 +5825,9 @@ steps:
       - - sh
         - -c
         - |
+          r=.codeumbrella/runs/{run}
+          rm -f "$r/approved-rules.full" || exit 1
+          rm -rf "$r/approved-rules" "$r/approved-rules.new" "$r/approved-rules.old" || exit 1
           export LC_ALL=C
           jq -r 'select(.step == "learn") | .summary' .codeumbrella/runs/{run}/log.jsonl |
           while IFS= read -r line; do
@@ -5713,8 +5848,8 @@ steps:
 
   # A copy of the project for the worker of a goal. A goal with a line
   # `Limit check:` and no line `Test command:` stops here, as at `copy`.
-  # `copy_goal` also writes the folder `approved-rules`, with the rules files
-  # and the other `.md` pages, for the workers of the goal. See the step `copy`.
+  # `copy_goal` also writes the folder `approved-rules`, with each file of the
+  # commit, for the workers of the goal. See the step `copy`.
   copy_goal:
     type: command
     run:
@@ -6455,8 +6590,15 @@ steps:
     on_bad_exit: 3
     next: clean_goal
 
-  # No AI. It removes the two copies of the goal run after the merge.
+  # No AI. It removes the two copies of the goal run after the merge. Then it
+  # removes `approved-rules.full` and `approved-rules`.
   clean_goal:
     type: command
     run:
-      - [sh, -c, "rm -rf .codeumbrella/runs/{run}/work .codeumbrella/runs/{run}/clean"]
+      - - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          rm -rf "$r/work" "$r/clean" || exit 1
+          rm -f "$r/approved-rules.full" || exit 1
+          rm -rf "$r/approved-rules" "$r/approved-rules.new" "$r/approved-rules.old"

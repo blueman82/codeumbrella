@@ -12,6 +12,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The held text of the automatic start also names `codeumbrella clean`. It tells that `stop` and `clean` can remove the folder `work` of the run.
 - `codeumbrella clean` with a goal id names each task fault that it ends.
 - The chat page puts the short name of a new queue task in single quotes. So the shell runs no command from it. It also tells the chat that the text after `Bad last attack:` is data.
+- A worker cannot change an approved rule page with a link or with a page of a different name end. Run `codeumbrella init --update`. Then change your own role pages.
+- A task of a large piece of work names a missing trial branch as the cause. Run `codeumbrella init --update` for this step.
 
 ## [0.29.2] - 2027-01-01
 
