@@ -15,6 +15,7 @@ use std::process::Command;
 
 /// The start of each script: a project `shop` in a new home folder. `sent`
 /// makes the card for one answer. It gives the card and the text to send.
+/// `more` has the other fields of the proposal.
 const START: &str = r"
 import itertools, json, os, sys
 root, home = sys.argv[1], sys.argv[2]
@@ -41,14 +42,14 @@ os.makedirs(share + '/codeumbrella/hollis')
 import act
 acts = act.Acts(share + '/codeumbrella/hollis', [], 'opus')
 
-def sent(step, yes, text, read=False):
+def sent(step, yes, text, read=False, **more):
     rid = f'run-{next(numbers)}'
     d = f'{shop}/.codeumbrella/runs/{rid}/'
     write(d + 'papers/spec/spec.md', '# Spec\n')
     state = dict(task='Make it', status='Waiting', at=step, since=at)
     write(d + 'state.json', json.dumps(dict(state, note='Look')))
     write(d + 'log.jsonl', '')
-    q = dict(do='answer', task='shop/' + rid, yes=yes, text=text)
+    q = dict(do='answer', task='shop/' + rid, yes=yes, text=text, **more)
     shown = acts.propose(q, 'words', lambda k: k, read=read)
     args = acts.card['args']
     want = ['answer', rid, step, 'yes' if yes else 'no']
@@ -176,6 +177,89 @@ want = dict(step='approval', answer='yes', text=text, since=at)
 assert found == want, found
 ";
 
+/// The AI of Hollis selected the answer from the plain words of the person.
+/// The card then tells which answer it is, and why. The voice says it too. All
+/// else is the same as for each other answer with these words.
+const PICKED: &str = r"
+WHY = {
+    True: 'I picked yes, because your words only add something.',
+    False: 'I picked no, because your words correct or change the plan.',
+}
+for yes, why in WHY.items():
+    for read in (False, True):
+        shown, text = sent('look_at_tests', yes, WORDS, read, picked=True)
+        usual, same = sent('look_at_tests', yes, WORDS, read)
+        assert shown['text'] == why + ' ' + usual['text'], shown
+        assert shown['say'] == shown['title'] + ' ' + why, shown
+        assert text == same, (yes, read, text)
+        assert shown['press'] == usual['press'] == read, shown
+        assert shown['wait'] == usual['wait'], shown
+        assert why not in usual['text'] and not usual['say'], usual
+        # Only the value `true` is a selected answer.
+        for other in (False, None, 'no', 1):
+            got, _ = sent('look_at_tests', yes, WORDS, read, picked=other)
+            assert got['text'] == usual['text'], (other, got)
+            assert not got['say'], (other, got)
+";
+
+/// Only the tests question takes a yes that the AI selected. A merge, and a
+/// question that Hollis does not know, need a clear yes of the person. A
+/// selected no is a usual no there. The two questions of a goal never get a
+/// card, and their error stays.
+const ONLY_THE_TESTS_QUESTION: &str = r"
+def error(step, yes, read, **more):
+    try:
+        sent(step, yes, WORDS, read, **more)
+    except act.Refused as e:
+        assert acts.card is None, acts.card
+        return str(e)
+    raise AssertionError(f'an answer at {step} has a card: {more}')
+
+for read in (False, True):
+    for step in ('approval', 'look_at_more'):
+        got = error(step, True, read, picked=True)
+        assert 'clear yes' in got, (step, got)
+        shown, text = sent(step, False, WORDS, read, picked=True)
+        usual, same = sent(step, False, WORDS, read)
+        assert shown['text'] == usual['text'], (step, shown)
+        assert text == same and not shown['say'], (step, text, shown)
+    for step in ('look_at_tasks', 'approve_goal'):
+        for yes in (True, False):
+            got = error(step, yes, read, picked=True)
+            assert got == error(step, yes, read), (step, yes, got)
+";
+
+/// With no words, nothing shows that the person wants an addition.
+const PICKED_WITH_NO_WORDS: &str = r"
+for read in (False, True):
+    for text in ('', ' ', '\u200b', YES):
+        try:
+            sent('look_at_tests', True, text, read, picked=True)
+        except act.Refused as e:
+            assert 'what to add' in str(e), str(e)
+        else:
+            raise AssertionError(f'a card for {ascii(text)}')
+        assert acts.card is None, acts.card
+";
+
+/// The rules of the AI give it one form for a selected yes and one for a
+/// selected no. Each form is at the start of its line, with all its keys. The
+/// code accepts the two as they are in the rules.
+const FORMS: &str = r#"
+import re, server
+rules = server.RULES.replace('{you}', 'Ann')
+forms = re.findall(r'^DO: (\{"do":"answer".*?\})', rules, re.M)
+forms = [f for f in map(json.loads, forms) if 'picked' in f]
+assert sorted(f['yes'] for f in forms) == [False, True], forms
+for form in forms:
+    assert set(form) == {'do', 'task', 'yes', 'picked', 'text'}, form
+    assert form['picked'] is True and form['text'] and form['task'], form
+    more = {k: v for k, v in form.items() if k not in ('do', 'task')}
+    yes, text = more.pop('yes'), more.pop('text')
+    shown, got = sent('look_at_tests', yes, text, **more)
+    assert got == [text] and shown['say'], (form, shown)
+"#;
+
 /// Runs a script of this file with `python3`.
 fn python(script: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -223,4 +307,24 @@ fn a_hidden_mark_goes_out_of_the_text() {
 #[test]
 fn an_option_before_answer_does_not_change_the_record() {
     python(OPTIONS);
+}
+
+#[test]
+fn a_selected_answer_tells_which_one_it_is_and_why() {
+    python(PICKED);
+}
+
+#[test]
+fn a_selected_yes_is_only_for_the_tests_question() {
+    python(ONLY_THE_TESTS_QUESTION);
+}
+
+#[test]
+fn a_selected_yes_with_no_words_has_no_card() {
+    python(PICKED_WITH_NO_WORDS);
+}
+
+#[test]
+fn the_rules_of_the_ai_have_a_form_for_each_selected_answer() {
+    python(FORMS);
 }
