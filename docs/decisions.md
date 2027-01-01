@@ -4406,3 +4406,42 @@ The known limits, where only the line of the safety checker asks:
 - The change is in `src/`, `tests/`, `scripts/` or `skills/`, and no other condition applies.
 
 Rule: the lines with the mark D233 in `docs/rules/` and `README.md`.
+
+## D233. recall finds earlier runs and merged changes
+
+Date: 2027-01-01.
+
+A task did work a second time that an earlier task had merged. There were two causes. `muninn search` looks at the chats of one folder, and each run has its own work folder. So the search from the work copy found only the chats of the same run. Also, `recall` did not look at the merged changes in git.
+
+The numbers of the task, from 1 January 2027:
+
+- Of the opened hits, 1106 came from the project folder and 301 from the same run. None came from an earlier run. For 487 hits, the source is not known.
+- A test task was a `git push` error that PR 331 repaired. Its two searches found nothing of that run. With `--all-projects`, they gave it at position 2.
+- 90 of 92 tasks since 29 December 2026 had a line `Files:`.
+
+The solutions for the hits of earlier runs:
+
+- Used: each text gets two searches. The second has `--all-projects`, and `jq` keeps only the runs of this project.
+- Refused: one search with `--scope` for each earlier run. A project has hundreds of runs.
+- Refused: only the search with `--all-projects`. The chats of the person then use the positions of the earlier runs.
+- Refused: a selection by the label `work`. The work copies of all projects have that label.
+
+The solutions for the merged changes:
+
+- Used: one `git log` for each file. Each file has its own limit, and an error of one file keeps the others.
+- Refused: one `git log` for all files. A file with many changes hides the other files.
+
+The limits:
+
+- The second search keeps one hit for each earlier run. Six searches then gave 14 different runs, not 9.
+- A page of the second search used 0.9 to 4 seconds. The maximum is 16 texts x 3 pages.
+- The selection uses only the folder of a chat. A chat of this project can contain text of a different project.
+
+The planner can stop a task when the code has its work. Its summary starts with `Merged before:`.
+
+These sentences of D105 no longer apply:
+
+- "`recall` searches from the project folder and from the work copy. The project folder gives the chats of the person. The work copy gives the chats of earlier workers."
+- "Each work copy has the name `work`. So a hit from the work copy can come from a different project."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D233.
