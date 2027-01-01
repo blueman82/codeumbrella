@@ -12,6 +12,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files.
 - `codeumbrella stop` keeps the folders of a run that opens its PR at that time.
 
+### Fixed
+
+- After a removal that failed, `status` and `requeue` name a next step that works.
+- `status` of a run or a goal after `clean` no longer offers `resume`.
+- A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
+
+## [0.33.0] - 2027-01-01
+
 ### Changed
 
 - Breaking: a message that proved an answer in one run is no proof in a different run of the project. Give the words again then.
@@ -34,9 +42,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- After a removal that failed, `status` and `requeue` name a next step that works.
-- `status` of a run or a goal after `clean` no longer offers `resume`.
-- A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
 - The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
 - The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
 - The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.
@@ -1939,7 +1944,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.3...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.0...master
+
+[0.33.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.0
 
 [0.32.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.3
 

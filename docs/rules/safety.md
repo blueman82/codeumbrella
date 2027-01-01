@@ -44,7 +44,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The chat runs `resume` only on the person's yes. It has no right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
-- A stopped run that can continue prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. A run that a cleanup stopped for good gets two different lines. If a folder stays, it gets three lines. (D209, D221)
+- A stopped run that can continue prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. A run that a cleanup stopped for good gets two different lines. If a folder stays, it gets three lines. (D209, D224)
 - A run with a refused work copy gets no `resume` line, also in the held text. Its error ends with `Start the task again in a new run.`, and `status` tells how. (D217)
 - An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D137)
 
@@ -84,11 +84,11 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - With no start time, as from `stop` at a question or an earlier version, `lock` gets no start time check. (D128, D130)
 - `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D190) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run that can continue needs `resume`, with the person's yes. (D107)
   - `stop` of a goal, also of a Stopped goal, ends its open task runs too.
-- After its event `stopped`, `stop` removes `work`, `clean`, the marked temp folders and the four rule paths. It first names each folder. No other stop removes them. (D209, D221)
+- After its event `stopped`, `stop` removes `work`, `clean`, the marked temp folders and the four rule paths. It first names each folder. No other stop removes them. (D209, D224)
 - `stop` keeps them for these runs. They are a goal and a task run of an open goal. Also a merged run, a run with an open PR and a linked run folder. (D209)
-- `stop` also keeps them for a run with the file `pushed` at the step `open_pr`. (D221)
+- `stop` also keeps them for a run with the file `pushed` at the step `open_pr`. (D224)
 - `stop` removes no folder while a worker can run or a command holds the lock of the run folder. (D209)
-- The file `stop-asked` keeps the word of the person. With it and no live command, the next command completes the stop. `resume` removes no folder. `requeue` refuses. A command looks for the file again with all locks, and then changes nothing. (D209, D221)
+- The file `stop-asked` keeps the word of the person. With it and no live command, the next command completes the stop. `resume` removes no folder. `requeue` refuses. A command looks for the file again with all locks, and then changes nothing. (D209, D224)
 - After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. With the file `stop-asked`, it completes the stop. (D5, D209)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`, or with the file `stop-asked` and no live command. (D128, D209)
 - The command in `lock` is live only if number, name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
@@ -175,7 +175,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A paper can change only in a step that lists it in `writes`. Before each step, the supervisor compares each paper with its fingerprint. A changed paper stops the run. The person can change a paper while the run waits for an answer. The answer renews the fingerprints.
 - A paper path that is not a usual file stops the step. (D177)
 - A paper that a step writes is not compared before that step.
-- After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first. After `clean`, `status` tells how to start the task again. (D221)
+- After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first. After `clean`, `status` tells how to start the task again. (D224)
 
 ## The inspector
 
@@ -288,7 +288,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
 - After the merge, `clean_up` removes `work`, `clean` and `approved-rules` of the run. `clean_goal` does the same for a goal run. (D58, D218)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209) With a goal id, it names each task fault that it ends. (D215)
-- `clean` also removes the four rule paths, but not those of a Stopped run with the file `merged`. With no event `closed`, it removes nothing of a Stopped run with no merge. (D221)
+- `clean` also removes the four rule paths, but not those of a Stopped run with the file `merged`. With no event `closed`, it removes nothing of a Stopped run with no merge. (D224)
 
 ## The local checks
 
