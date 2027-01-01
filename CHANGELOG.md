@@ -10,6 +10,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
 
+## [0.26.3] - 2027-01-01
+
 ### Fixed
 
 - The factory refuses a PR title that can close an issue or stop the GitHub checks. Examples are `fixes #5` and `[skip ci]`. Run `codeumbrella init --update` for this check.
@@ -1819,7 +1821,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.3...master
+
+[0.26.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.3
 
 [0.26.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.2
 
