@@ -3768,3 +3768,43 @@ This change ends these sentences of `docs/rules/sheet.md`:
 - "`mv -n` leaves a file that it finds, but on macOS this is not one exclusive step."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D215.
+
+## D216. Only the own words of the person for this question are a proof
+
+Date: 1 January 2027.
+
+The cause: the checks of D212 let some words count that the person did not type for this question.
+
+- A press in Hollis also proved the same text at a subsequent question of the same step.
+- A dialog answer or note with copied text or a reminder counted.
+- A different tool with the fields `questions` and `answers` counted as a dialog.
+- A prompt of a proposed task counted. An AI wrote its text.
+
+The compared solutions, and the selected one of each pair:
+
+- The record of a press gets the time `since` of the question. A different solution removes the record after the answer. A stop between the two steps keeps that record, so the first solution is selected.
+- A dialog line with copied text or a reminder goes away in full. A removal of only that part can change the meaning of the remaining words, so it is not selected.
+- A dialog result must have the id of an `AskUserQuestion` call of the same chat. A check of only the format lets a different tool count.
+- A message with a mark for text not typed is no proof. A refusal of all messages of Claude Desktop also refuses typed words, so it is not selected.
+- The check of the Claude settings is in `src/claude.rs`. Code with no provider knowledge moved to `src/engine.rs`. A new file or a higher limit was not selected.
+
+The prompt of a proposed task, and the proof:
+
+- Claude does not mark that prompt as typed. But the code before this change accepted it.
+- The code of the installed Claude app starts such a task as a prompt of the user. It adds a mark for text that was not typed.
+- Chats on the computer of the person have messages with such a mark and the `origin` `human`.
+- No chat has an actual click on a proposed task. So the proof is the code of the app.
+
+The known limits:
+
+- A version of the app that writes no mark gives no sign. The code cannot find that prompt.
+- Claude possibly puts no mark around copied text in a dialog. That text looks like typed text.
+- A chat message from an earlier question of the same run counts, as D212 tells.
+- A person who starts no new Hollis after the install gets a refusal for each press.
+
+This change ends or changes these sentences:
+
+- D212: "A press of Hollis in `pressed.jsonl` also counts." It counts only for its own question.
+- D212: "A line end cuts a sentence, and so does the removal of a copied text." In a dialog, the full line goes away.
+
+Rule: `docs/rules/safety.md`, the lines with the mark D216.
