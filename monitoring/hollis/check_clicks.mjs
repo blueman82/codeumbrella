@@ -16,6 +16,7 @@ import path from 'node:path';
 
 const args = process.argv.slice(2), option = (name, other) => { const k = args.indexOf('--' + name); return k < 0 ? other : args[k + 1]; };
 const HERE = path.resolve(option('at', import.meta.dirname)), OUT = option('out'), LOOK = option('look'), SECONDS = +option('seconds', 60), SEED = +option('seed', Math.floor(Date.now() / 864e5));
+const SLACK = 12; // pixels: two rows can touch or overlap by this much, and one is still above the other
 const SPEAKS = 60; // seconds: the longest time that the check of the stopped tasks waits for the end of the words
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -257,17 +258,24 @@ async function counts(b, size, found) {
   for (const what of ['at work', 'wait for you', 'wait for the computer', 'stopped']) if (!seen.has(what)) found.set(`${size}: no count “${what}”`, []);
 }
 
-// Each stopped task of the last 24 hours has a name of a stream or a row. On a phone, the rows of the small list are the last.
+// Each stopped task of the last 24 hours has a name of a stream or a row. On a phone, the rows of the small list are the last,
+// in the page code and on the screen. With an open question, the rows are in one line, so the left side counts too.
 async function late(b, size, found) {
   await b.load('');
   // The words hide the rows, and they can start again. So one look reads the class and the rows.
   const look = `document.querySelector('#home.talk') ? null : {
     got: [...document.querySelectorAll('${size === 'phone' ? '#rows b' : '#names .name b, #rest b'}')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.textContent),
-    mixed: [...document.querySelectorAll('#rows button')].some((e, k, all) => k && !e.matches('.old') && all[k - 1].matches('.old')) }`;
+    mixed: [...document.querySelectorAll('#rows button')].some((e, k, all) => k && !e.matches('.old') && all[k - 1].matches('.old')),
+    screen: ${size === 'phone'} && (() => {
+      const rows = [...document.querySelectorAll('#rows button')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => ({ old: e.matches('.old'), box: e.getBoundingClientRect() }));
+      const above = (a, b) => a.bottom <= b.top + ${SLACK}, before = (a, b) => above(a, b) || !above(b, a) && a.left < b.left;
+      return rows.some(o => o.old && rows.some(s => !s.old && before(o.box, s.box)));
+    })() }`;
   let seen = null; for (const until = Date.now() + SPEAKS * 1000; !(seen = await b.js(look)) && Date.now() < until;) await wait(500);
   if (!seen) return found.set(`${size}: Hollis speaks for more than ${SPEAKS} seconds, so the check of the stopped tasks did not run`, []);
   for (const name of STOPPED) if (!seen.got.includes(name)) found.set(`${size}: no name and no row for the stopped task “${name}”`, []);
   if (size === 'phone' && seen.mixed) found.set(`${size}: a row of a stream comes after a row of the small list`, []);
+  if (seen.screen) found.set(`${size}: on the screen, a row of a stream comes after a row of the small list`, []);
 }
 
 // ---------- the start

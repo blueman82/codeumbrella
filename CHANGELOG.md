@@ -10,6 +10,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
 
+### Fixed
+
+- Comments on earlier merged PRs can no longer hide the checks of the last merge. Run `codeumbrella init --update` for this step.
+- The dashboard no longer shows "closed by clean" for a run that continued after `resume`.
+- `scripts/test-cover` no longer counts a word after `--` as the name of a test target. Copy the new script to `.codeumbrella/test-cover`.
+
 ## [0.29.3] - 2027-01-01
 
 ### Fixed

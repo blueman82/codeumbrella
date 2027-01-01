@@ -865,12 +865,12 @@ def ending(run: Run, i: int, stopped: float | None,
     for k, (_, event) in enumerate(rest):
         kind = event.get("event")
         if kind == "closed":
-            # A cleaned run cannot resume, so a requeue after the close ends
-            # the stop.
-            requeue = next((e for _, e in rest[k + 1:]
-                            if e.get("event") == "requeued"), None)
-            if requeue is not None:
-                event, kind = requeue, "requeued"
+            # A cleaned run can continue after a `resume`. So the first
+            # `resumed` or `requeued` after the close ends the stop.
+            again = next((e for _, e in rest[k + 1:]
+                          if e.get("event") in ("resumed", "requeued")), None)
+            if again is not None:
+                event, kind = again, again["event"]
         if kind in ENDINGS:
             by = "clean" if kind == "closed" else None
             if kind == "resumed":
