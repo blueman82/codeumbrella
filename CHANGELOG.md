@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- The workers read each `.md` page that your rules files name only with your approval. A named page with a different name end comes from the work copy, as before. Run `codeumbrella init --update`. Your own role pages must then name the pages of `approved-rules`.
+
+## [0.28.0] - 2027-01-01
+
 ### Changed
 
 - Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
@@ -15,7 +21,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - In a task of a goal, the workers read only rules files with your approval, from the default branch. Run `codeumbrella init --update`.
-- The workers read each `.md` page that your rules files name only with your approval. A named page with a different name end comes from the work copy, as before. Run `codeumbrella init --update`. Your own role pages must then name the pages of `approved-rules`.
 
 ## [0.27.0] - 2027-01-01
 
@@ -1838,7 +1843,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.27.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.28.0...master
+
+[0.28.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.28.0
 
 [0.27.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.27.1
 
