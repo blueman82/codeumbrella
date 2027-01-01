@@ -21,6 +21,7 @@ mod measure_folders;
 mod measure_rules;
 mod same_number;
 mod set_version;
+mod shallow_file;
 mod test_cover;
 mod test_kept;
 mod two_texts;
