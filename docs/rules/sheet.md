@@ -99,7 +99,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
-- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. A task of a goal uses the trial branch. `take_master` uses the commit in `default-commit.txt`. (D175)
+- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. (D175, D210)
   - A `CLAUDE.md` with only `@AGENTS.md` is not there. With no rules file, the folder is empty. (D175)
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
@@ -174,6 +174,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 61440 bytes for each other file (D186). Only a file that the run changed can give a bad result. A bad result goes to `repair`.
   - A good result writes the tested commit into `tested`. (D134)
 - The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
+  - The same command `check_headings` first reads `title.txt`, also with no `body.md`. It refuses words that stop the GitHub checks or close an issue. (D208)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A UTF-8 `BOM` at the start of the file makes no difference. (D123)
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
@@ -192,6 +193,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `codeumbrella init --update` keeps the `ste` line of the sheet.
 - It also keeps `provider`, `model`, `effort` and `again_model`. It keeps `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. So it does with `enabled` of `global_override`, `checks` and `macos_checks_let_worker_code_read_tokens`. (D206)
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the text.
+- With refused words in `title.txt` from `size_check`, `repair` also changes no file. The writer then corrects the title. (D208)
 - The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
 - A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
 - The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
@@ -212,8 +214,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
   - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
   - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
-  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question. After `fix_merge`, a record `two-texts` also makes a good correction necessary. (D208)
-  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `. A bad correction of two texts also goes to `fix_merge`, also with a good proof. (D208)
+  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question. After `fix_merge`, a record `two-texts` also makes a good correction necessary. (D211)
+  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `. A bad correction of two texts also goes to `fix_merge`, also with a good proof. (D211)
   - With that text, the output starts with the line `No accepted proof. The summary of the builder:`. So no step counts it as an accepted proof. (D119)
   - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.

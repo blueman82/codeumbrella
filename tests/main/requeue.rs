@@ -273,6 +273,24 @@ fn stopped_text_run(dir: &Path) -> String {
     id
 }
 
+/// The event of a `stop` that did not come to its end comes later. After the
+/// event `requeued`, it would permit a second `requeue` of the same task.
+#[test]
+fn requeue_refuses_a_run_whose_stop_did_not_come_to_its_end() {
+    let dir = project();
+    let id = stopped_run(&dir);
+    let run = run_dir(&dir, &id);
+    fs::write(run.join("stop-asked"), "").unwrap();
+    let o = requeue_refused(&dir, &id, &run);
+    let error = String::from_utf8_lossy(&o.stderr);
+    let next = format!("codeumbrella status {id}");
+    assert!(error.contains(&next), "{}", all(&o));
+    let o = cu(&dir, &["status", &id]);
+    assert!(o.status.success(), "{}", all(&o));
+    let o = cu(&dir, &["requeue", &id]);
+    has(&o, &format!("Requeued: {NAME}"));
+}
+
 /// Writes the lines of `lines` as the event file of the run.
 fn write_events(run: &Path, lines: &[Value]) {
     let text: Vec<String> = lines.iter().map(Value::to_string).collect();

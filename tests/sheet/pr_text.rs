@@ -227,6 +227,37 @@ fn open_pr_makes_the_pr_of_the_run_branch_with_the_paper() {
     }
 }
 
+/// A closing word also counts after `:` with no space and after `_`.
+#[test]
+fn the_check_of_the_title_refuses_these_forms_of_a_closing_word() {
+    let graph = common::default_sheet();
+    let dir = folder();
+    let paper = dir.join(".codeumbrella/runs/run-1/papers/pr");
+    fs::create_dir_all(&paper).unwrap();
+    let words = words_of(&graph, "size_check", 0);
+    // The first command of `size_check`: `sh`, `-c` and the script.
+    let script = words[2].replace("{run}", "run-1");
+    let titles = [
+        ("fix:GH-5", "fix:GH-5"),
+        ("fix:o/r#5", "fix:o/r#5"),
+        (
+            "fixes http://github.com/o/r/issues/5",
+            "fixes http://github.com/o/r/issues/5",
+        ),
+        ("_fix #5", "fix #5"),
+    ];
+    for (title, refused) in titles {
+        fs::write(paper.join("title.txt"), format!("{title}\n")).unwrap();
+        let mut command = Command::new("sh");
+        let out = command.args(["-c", &script]).current_dir(&*dir).output();
+        let out = out.unwrap();
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{title}: {error}");
+        let want = format!("title.txt has \"{refused}\".");
+        assert!(error.contains(&want), "{title}: {error}");
+    }
+}
+
 // ---------------------------------------------------------------------
 // Runs of the quiet default sheet with a simulated worker
 // ---------------------------------------------------------------------

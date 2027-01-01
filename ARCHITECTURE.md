@@ -67,7 +67,7 @@ The path has six parts. Each part has its own diagram below.
 ![Part 1: the plan](docs/diagrams/path-1-plan.svg)
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
-- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules.
+- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules. In a task run of a goal, these files come from the default branch.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
 - The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
 - The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
@@ -129,7 +129,7 @@ The path has six parts. Each part has its own diagram below.
 - `check_tests` can say good after a bad exit code of its test command. Then it gets one second check, and no reader starts again.
 - A checker can give no result, for example after a time limit. Then the run stops, and the other checkers keep their results. After the stop, a new start does only the checker with no result.
 - The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
-- The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`, and for an HTML comment out of code. Such a problem goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`. A good result writes the commit into the file `tested`. The step also writes the record `compared-tests` about the approved tests, for `check_tests`.
+- The step `size_check` comes after `write_pr` and before `ste_check`. Its command `check_headings` first looks in `title.txt` for words that stop the GitHub checks or close an issue. It then looks in `body.md` for a refused heading or an HTML comment out of code. Such a problem goes to `repair`, and then the writer corrects it. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`. A good result writes the commit into the file `tested`. The step also writes the record `compared-tests` about the approved tests, for `check_tests`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show is a bad result. So is a sentence that the change shows as incorrect.
 - `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec. Then it tries things that no example names.
@@ -192,7 +192,7 @@ The path has six parts. Each part has its own diagram below.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
-- A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
+- A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
 - A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. With no line `auto_start` in the sheet, the supervisor does not start a queue task by itself. With that line, the end of a command starts the next one. With the block `conductor`, the yes to the list of a goal starts its runs.
 - A run from the queue stops at `look_at_tests`, as each run does.

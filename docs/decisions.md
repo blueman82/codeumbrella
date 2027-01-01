@@ -3513,7 +3513,103 @@ This change ends or changes these sentences:
 
 Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.
 
-## D208. A worker cannot hide a bad correction of the changelog
+## D208. The title of a change has no command for GitHub
+
+Date: 31 December 2026.
+
+The cause: `merge` puts the title of the PR into the commit on the default branch. No check read it for the words that close an issue or stop the checks. No title had them in 203 PRs, but a worker can write them.
+
+The check is a part of the shared command `check_headings`, which six steps run. A new command in each of these steps was the other solution, and the plan rejected it. `merge` does not change, as the task tells.
+
+The check reads the text that `gh` gets from `$(cat title.txt)`. So a NUL byte hides no word. It uses `awk`, so the steps need no new tool. It refuses `fixes#5`, because its effect on GitHub is doubtful.
+
+The error names one find, and words in brackets come first. It shows 50 characters of the words at the most, so it is complete in a note.
+
+The person writes the title of a goal, and no worker corrects it. So `open_goal_pr` changes the signs that GitHub reads as a command. A stop with an error was the other solution. It stops a goal after all its tasks. The function `clean` also changes all brackets, so the step does not use it.
+
+The known limits:
+
+- The person can change the title on GitHub, and no step checks it after that.
+- The PR text can close an issue at the merge.
+- The next step in the error is incorrect for a goal, because a goal has no `write_pr`.
+
+This change ends or changes these sentences:
+
+- `roles/builder.md`: "The writer changes the title only for a violation of STE."
+- `roles/writer.md`: "Do not change `title.txt` if it has no violation of STE."
+- `docs/rules/safety.md`: "It changes the title only for a violation of STE."
+- `AGENTS.md`: "It corrects an incorrect sentence of parts 1 to 5, and the title after a violation of STE."
+
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md`, `docs/rules/safety.md` and `AGENTS.md`, the lines with the mark D208. `roles/writer.md`, rule 9.
+
+## D209. `stop` also removes the folders of the run
+
+Date: 31 December 2026. Gary asked for this on that day.
+
+The cause: after `codeumbrella stop`, no part of the factory removed `work` and `clean`. One stopped run had 1.4 GB.
+
+The two solutions:
+
+- `stop` removes the folders directly after it writes the event. We use this one. The disk is free immediately, and the locks keep each other command away.
+- A different command removes the folders some time after `stop`. It was rejected. The disk stays full until that command, and a `resume` can come between.
+
+| Condition | `why` | What the factory does with the folders |
+|---|---|---|
+| The person stopped the run with `codeumbrella stop` | `person_stop` | It removes them, after the message |
+| The person used `stop` for a run that stopped with a fault | `person_stop` | It removes them, after the message |
+| The person stopped a goal, or a task run of an open goal | `person_stop` | It keeps them |
+| The person stopped a run that merged or has an open PR | `person_stop` | It keeps them, because the run can continue |
+| The Mac started again, or a kill ended the command | `kill` | It keeps them |
+| A step had an error | `problem` | It keeps them |
+| The person said no, and the sheet has no step after that no | `person_no` | It keeps them, because the run can continue |
+| No event, an event that is not readable, or a different cause | none | It keeps them |
+
+`clean` with no run id continues to remove the folders of runs with `kill`, `problem` and `person_no`. It names each such run first. With a low disk, the factory tells the person to run `clean`.
+
+The file `stop-asked` keeps the word of the person when a stop does not come to its end. The Mac can stop before `stop` ended the command of the run. Then the next command writes `kill` and keeps the folders. At that time, the factory cannot see if the run continued after the kill of `stop`.
+
+One limit stays. A stop in the seconds between the start of a PR on GitHub and its line in `log.jsonl` removes the folders. No file shows that PR at that time.
+
+These rule sentences no longer apply:
+
+- "`resume` does not refuse a cleaned run."
+- "`stop` for such a fault ends no command." It ends no command of the run, but it ends the workers.
+- "A stopped run needs `resume`, with the person's yes." This applies only to a run that can continue.
+
+Rule: `docs/rules/safety.md`, the lines with the mark D209.
+
+## D210. In a goal, the workers read only approved rules files
+
+Set by: the chat, 31 December 2026, with the authority of the person
+
+The cause: in a task run of a goal, `approved-rules` came from the trial branch. That branch can hold work of an earlier task with no approval of the person.
+
+A commit with the approval of the person is a commit of the default branch. The solutions for that commit:
+
+- Selected: `copy` uses the commit that the goal got at its start. `take_master` uses the newest commit on `origin`.
+- Rejected: the two steps use the commit where the trial branch started. Then a new rule of the person gets to no task of the goal.
+- Rejected: `copy` also gets the newest commit from `origin`. Then `copy` uses the network, and in a usual run it does not.
+
+The solutions for the name of the default branch in `take_master`:
+
+- Selected: the step asks `origin`, with `ls-remote --symref`. No worker can change the answer.
+- Rejected: the step reads the folder `clean` of the goal run. After a change of the default branch, the person must then type commands.
+
+The known limits:
+
+- A page that a rules file names comes from the work copy, as before.
+- In a goal, `copy` uses no network. A new rule of the person gets to the planner and the builder only after `take_master`.
+- After `take_master`, the rules can be newer than the code of the goal.
+- An earlier task can add a rules file for a new folder. It is no rule until the yes of the person.
+
+These sentences no longer apply:
+
+- D175: "In a goal, the trial branch can change the rules files with no yes of the person."
+- `docs/rules/sheet.md`: "A task of a goal uses the trial branch."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D210.
+
+## D211. A worker cannot hide a bad correction of the changelog
 
 Date: 31 December 2026.
 
@@ -3543,4 +3639,4 @@ This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
 - "It then checks the correction before it fetches."
 - "A new commit of the person ends the check."
 
-Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D208.
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D211.
