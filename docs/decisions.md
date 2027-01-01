@@ -3779,7 +3779,7 @@ The selected solutions:
 
 - The five steps share one shell text. Its position is `mark`, and the other steps use it by its name. One correction then changes all steps.
 - After an error of the first git read, the step does the look. So the look names `commondir` and gives the next step.
-- `scripts/set-version` reads no `.git/shallow`, as it reads no grafts file.
+- In `scripts/set-version`, git ignores `.git/shallow`, as it ignores a grafts file. The script reads the file only to find a shallow clone.
 - `status` and the held text offer no `resume` after a refused work copy. They know this error by its last sentence, directly before the line of the command.
 
 The rejected solutions:

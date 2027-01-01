@@ -48,7 +48,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - `.codeumbrella/set-version` of `set_version`, `take_master` and `join_master` runs with no sandbox. Workers cannot write in `.codeumbrella`, so only the person writes it. `take_master` starts it after its config check (D178). `look_for_outdated_test` also starts it, and does its own config check there. (D213) `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
-- The script reads no `.git/shallow` of the work copy. A worker can hide a merge with that file. A shallow clone of the project stops the script, with the next step. (D216)
+- Git ignores `.git/shallow` of the work copy in that script, so a worker cannot hide a merge with it. The script reads the file only to find a shallow clone of the project. Such a clone stops the script, with the next step. (D216)
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
