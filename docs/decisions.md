@@ -4215,3 +4215,42 @@ Second solutions that the plan did not use:
 - A worker that removes the key from the history. A chat took that demand out of the task. The person decides about each key.
 - A look at only the commits that GitHub does not have. It makes one more fetch necessary.
 - The options `-m` or `--cc` for merge commits. `-m` also shows the changes of the default branch, and `gitleaks` cannot read `--cc`.
+
+## D228. A chat marks the runs that it answers, and Hollis does not call the person for them
+
+Date: 1 January 2027.
+
+The cause: a chat with the authority of the person answers the questions of its runs. Hollis showed each such question as a card for the person. The person had to find out from the chat if an answer was necessary. Hollis knew only the chat of issues 149 and 161.
+
+The mark is one line with the run id and a UTC time, in the file `others.txt` of Hollis. We compared three designs:
+
+- The file `others.txt`. We use it. It is there today. The settings files of the workers name only its default folder. With a different `XDG_DATA_HOME`, only the usual limit of the sandbox applies, as `monitoring/README.md` tells.
+- A line in the output file of the chat. We rejected it, because that file also has the words of workers.
+- A new file in the run folder. We rejected it, because it adds a second list of the same runs.
+
+The count of the questions for the person:
+
+- Hollis removes the questions that a chat answers from `Questions for you now`. We use this design, because only Hollis knows the marks.
+- The metrics exporter reads the marks. We rejected it, because it also works with no Hollis.
+
+The label of the status `Waiting` on the numbers page:
+
+- `Waits for an answer`. We use it. It is correct for each run that waits, and the counts stay the same as in Grafana.
+- A different status for a marked run. We rejected it, because these charts are then different from Grafana.
+
+The limit of a chat is 60 minutes, also for the chat of issues 149 and 161. It starts at the question, or at the mark if the mark came after the question. Only the earliest mark of a run counts.
+
+The limits:
+
+- The mark does not show if its chat ended. Each new question of such a run comes to the person only after 60 minutes.
+- A chat with no sandbox can write a mark for a run of a different chat. The mark gives no answer, so nothing starts or merges from it.
+- The exporter sends its message 1 hour after the question. With a late mark, Hollis can show `A chat answers this` at that time.
+- A late mark can hide a question again after its card came, for 60 minutes from the mark.
+- A chat that removes its line and writes a new one gets more time.
+
+These sentences no longer apply to a chat:
+
+- D184: "A chat can have 30 minutes for its answer, so a shorter limit gives messages that are not necessary."
+- D203: "A question that a chat or an `order` answers gives none for 30 minutes."
+
+Rule: `docs/rules/safety.md`, the line with the mark D228.

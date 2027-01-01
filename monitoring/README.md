@@ -149,7 +149,7 @@ Files that you give to Hollis:
 - Your next questions go to the same talk. Click `Forget the files` to end it. It also ends after 15 minutes with no use.
 - A file with the name of a key file stays closed. In a text, a key or a password that Hollis knows shows as `(a secret)`. A picture and a PDF go out as they are.
 
-The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
+The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run. One number is different. `Questions for you now` does not include a question that a chat answers.
 
 The queue panel tells if the factory starts the next task itself (the line `auto_start` of the sheet), and what holds these starts. Hollis reads this from `codeumbrella queue`.
 
@@ -167,7 +167,17 @@ How Hollis acts:
 - Say `Turn the automatic start off`, or `on`. Off makes the file `.codeumbrella/auto-start.off`. On removes it and starts the next task if a position is free. These three cards need the press too.
 - An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good checks, on GitHub or on this computer. If it is not sure, the question waits for you. It also waits if a checker wrote a line `For the person:`. It answers no question in a run of a goal.
 - The box of the `order` shows each answer and has the button `End it`.
-- An `order` does not touch the tasks of a different chat. Put their run ids into `~/.local/share/codeumbrella/hollis/others.txt`, one on each line. A line can also be the path of a file with run ids.
+- An `order` does not touch the tasks of a different chat. Put their run ids into `~/.local/share/codeumbrella/hollis/others.txt`, one on each line. A time can come after a run id. A line can also be the path of a file with run ids.
+
+The mark of a chat:
+
+- A line of `others.txt` with a run id and a UTC time is a mark, for example `run-1798811559-3975 2027-01-01T14:00:00Z`. It tells that a chat answers the questions of that run.
+- A line with no time, a bad time or a time after this moment is no mark. So is a line with other words, or a line in a file that `others.txt` names.
+- Hollis finds the file in `$XDG_DATA_HOME/codeumbrella/hollis/`, or in `~/.local/share/codeumbrella/hollis/`. The Hollis that starts with the computer reads only the second folder.
+- Hollis shows `A chat answers this` for such a question. It gives no large card, no voice and no signal to the phone. A task of a goal stays with you.
+- The panel of the question has the buttons `Yes` and `No`, so you can answer at each time.
+- After 60 minutes with no answer, the usual card comes back. The 60 minutes start at the question, or at the mark if the mark came after it. Only the earliest mark of a run counts.
+- The mark is no answer. It starts and merges nothing.
 
 What goes where:
 
@@ -260,6 +270,8 @@ A task with two or more runs is one repair. But a follow-up task can go back to 
 ## Messages about a question
 
 The metrics exporter sends a message on this computer when a question waits for your answer for 1 hour. The message names the project, the run and the step. Each question gives one message. The option `--no-notify` of the exporter stops it. A subsequent start without this option sends the message.
+
+The exporter does not know the mark of a chat. Its hour starts at the question. With a late mark, Hollis can show `A chat answers this` when the message comes.
 
 ## Hidden task text
 

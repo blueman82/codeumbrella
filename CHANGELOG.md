@@ -10,6 +10,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - A command of yours, `.codeumbrella/find-keys`, can look for passwords and keys before each push. `README.md` has an example with `gitleaks`.
 
+### Added
+
+- A chat can write a mark for a run that it answers. Hollis then shows `A chat answers this` and gives you no card or signal for it. You can answer at each time. Run `./install.sh` again before a chat writes a mark.
+
+### Changed
+
+- A chat has 60 minutes for its answer in Hollis, not 30. Then the question comes to you.
+
+## [0.35.0] - 2027-01-01
+
 ### Changed
 
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
@@ -1974,7 +1984,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.34.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.35.0...master
+
+[0.35.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.35.0
 
 [0.34.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.34.0
 
