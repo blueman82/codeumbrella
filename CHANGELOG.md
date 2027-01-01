@@ -6,6 +6,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- `codeumbrella stop` removes the folders `work` and `clean` of the run that you stop. It first tells what goes away. A goal and a task run of an open goal keep them. A merged run and a run with an open PR also keep them.
+- Breaking: after such a `stop`, `resume` cannot continue the run. `status` tells how to start the task again.
+- `status` offers `resume` only for a run that can continue.
+- `codeumbrella clean` names each stopped run, its cause and its work before it removes its folders.
+- The card of Hollis for a stop tells that the work files can go away.
+
+## [0.26.3] - 2027-01-01
+
 ### Fixed
 
 - The factory refuses a PR title that can close an issue or stop the GitHub checks. Examples are `fixes #5` and `[skip ci]`. Run `codeumbrella init --update` for this check.
@@ -1815,7 +1825,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.3...master
+
+[0.26.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.3
 
 [0.26.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.2
 

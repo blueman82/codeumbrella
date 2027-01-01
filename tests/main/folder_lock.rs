@@ -194,6 +194,8 @@ fn a_ps_that_cannot_start_keeps_no_lock_after_the_command() {
     each_command_ends_with_no_lock(&dir, &id, &["answer", &id, "ask", "no"], NAMED);
     let o = cu(&dir, &path, &["stop", &id]);
     says(&o, "Status:   Stopped");
+    // `stop` removed the folder, and `resume` needs it.
+    fs::create_dir(dir.join(".codeumbrella/runs").join(&id).join("work")).unwrap();
     each_command_ends_with_no_lock(&dir, &id, &["resume", &id], NAMED);
     sheet(&dir, GOOD);
     let o = cu(&dir, &path, &["resume", &id]);
