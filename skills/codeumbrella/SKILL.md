@@ -350,7 +350,7 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 ## The queue
 
 - This point is for a sheet with no line `auto_start`. After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
-- The new run stops at `look_at_tests`, as each run does. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
+- By default, the new run stops at `look_at_tests` for the person. The block `ask_person` can let machine checks answer. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
 - `codeumbrella queue` can show a line `Not started: <run id>`, also with an empty queue. That run has a task and did no step. Run `codeumbrella status <run id>` and tell the person. Run `requeue` or `resume` for that run only after a yes.
 - After the task of a run went back to the queue, `resume` cannot continue that run. With no line `auto_start`, start the task with `run --next`.
 - Use `codeumbrella requeue <run id> --not-merged` only after the person says that the PR did not merge.

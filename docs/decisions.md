@@ -4262,12 +4262,20 @@ The decisions:
 
 These sentences no longer apply:
 
+- `AGENTS.md`: "In a usual run, it puts code into `main` only after two things." Also: "Second, the person gave approval for the PR."
 - `AGENTS.md`: "The merge comes only after these two answers."
+- `AGENTS.md`: "In a run of a goal, the rule of the supervisor gives them."
 - `AGENTS.md`: "The supervisor knows three things about software work."
 - `docs/rules/safety.md`: "the run always stops for the person's approval."
 - `docs/rules/safety.md`: "A run that is not in a goal keeps its two questions, also with the block."
+- `docs/rules/sheet.md`: "A `type: person` step stops the run until the person answers yes or no."
 - `docs/rules/sheet.md`: "The rule answers only `look_at_tests` and `approval`, and only in a task run of a goal."
+- `docs/rules/sheet.md`: the line that gave a new attack only to a task run of a goal.
+- `README.md`: "Second, you gave approval for the PR."
 - `README.md`: "The factory stops two times for you."
+- `README.md`, part `Your two answers`: you answer each of the two questions.
+- `ARCHITECTURE.md`: "The merge comes only after your yes."
 - `ARCHITECTURE.md`: "A usual run has no new attack."
+- `skills/codeumbrella/SKILL.md`: "it stops two times for the person."
 
 Rule: the lines with the mark D229 in `AGENTS.md` and `docs/rules/`.

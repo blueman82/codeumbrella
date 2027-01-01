@@ -2727,14 +2727,7 @@ impl Run {
     fn judge_checklist(&self) -> Result<(), String> {
         let list = fs::read_to_string(self.paper("pr").join("checklist.md"))
             .map_err(|e| format!("cannot read the checklist: {e}"))?;
-        let has = |mark: &str| {
-            list.lines().any(|l| {
-                let item = l.trim_start().trim_start_matches(['-', '*', ' ']);
-                item.get(..mark.len())
-                    .is_some_and(|m| m.eq_ignore_ascii_case(mark))
-            })
-        };
-        if has("[ ]") || !has("[x]") {
+        if !checklist_is_closed(&list) {
             return Err("the checklist has an open item or no item".to_owned());
         }
         Ok(())
@@ -4604,4 +4597,35 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
     }
     files.sort();
     Ok(files)
+}
+
+/// Tells if the checklist has a marked item and no open item.
+fn checklist_is_closed(list: &str) -> bool {
+    let has = |mark: &str| {
+        list.lines().any(|l| {
+            let item = l
+                .trim_start()
+                .trim_start_matches(|c: char| c.is_ascii_digit() || "-*+.) ".contains(c));
+            item.get(..mark.len())
+                .is_some_and(|m| m.eq_ignore_ascii_case(mark))
+        })
+    };
+    !has("[ ]") && has("[x]")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checklist_is_closed;
+
+    #[test]
+    fn an_open_item_with_each_list_marker_keeps_the_checklist_open() {
+        for marker in ["-", "*", "+", "1.", "12)"] {
+            assert!(
+                checklist_is_closed(&format!("{marker} [x] a\n")),
+                "{marker}"
+            );
+            let open = format!("- [x] a\n  {marker} [ ] b\n");
+            assert!(!checklist_is_closed(&open), "{marker}");
+        }
+    }
 }
