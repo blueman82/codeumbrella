@@ -50,10 +50,17 @@ fn cu(dir: &Path, args: &[&str]) -> bool {
 fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
     let graph = common::default_sheet();
     let attack = graph.step("attack_plan").unwrap();
-    assert_eq!(attack.kind, Kind::Worker);
+    assert_eq!(attack.kind, Kind::Fan);
     assert_eq!(attack.role.as_deref(), Some("attacker"));
-    assert_eq!(attack.reads, ["spec", "tests", "pr"]);
+    assert_eq!(attack.fan, ["attack_risks", "attack_tests"]);
     assert_eq!(attack.writes, [] as [String; 0]);
+    for name in &attack.fan {
+        let part = graph.step(name).unwrap();
+        assert_eq!(part.kind, Kind::Worker, "{name}");
+        assert_eq!(part.role.as_deref(), Some("attacker"), "{name}");
+        assert_eq!(part.reads, ["spec", "tests", "pr"], "{name}");
+        assert_eq!(part.writes, [] as [String; 0], "{name}");
+    }
     assert_eq!(attack.on_bad.as_deref(), Some("correct_plan"));
     assert_eq!(attack.next.as_deref(), Some("ste_check_plan"));
     let plan = graph.step("plan").unwrap();
@@ -178,6 +185,9 @@ impl Worker for Script {
             "check_review",
             "check_security",
             "check_use",
+            "attack_tests",
+            "attack_tests_2",
+            "attack_tests_3",
         ]
         .contains(&job.step)
         {
@@ -188,7 +198,9 @@ impl Worker for Script {
         }
         let mut left = self.bad_times.lock().unwrap();
         let mut ok = true;
-        if job.step.starts_with(self.bad_step) {
+        // The last attack has one attacker, with its own name.
+        let last = self.bad_step == "attack_risks" && job.step == "attack_plan_4";
+        if job.step.starts_with(self.bad_step) || last {
             ok = *left == 0;
             *left = left.saturating_sub(1);
         }
@@ -212,20 +224,20 @@ fn sheet() -> (Graph, PathBuf) {
 #[test]
 fn a_good_attack_result_goes_to_the_person() {
     let (graph, roles) = sheet();
-    let worker = Script::new("attack_plan", 0);
+    let worker = Script::new("attack_risks", 0);
     let dir = folder();
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(worker.calls(), ["test_before", "plan", "attack_plan"]);
+    assert_eq!(worker.calls(), ["test_before", "plan", "attack_risks"]);
 }
 
 #[test]
 fn one_bad_attack_gets_one_correction_and_a_second_attack() {
     let (graph, roles) = sheet();
-    let worker = Script::new("attack_plan", 1);
+    let worker = Script::new("attack_risks", 1);
     let dir = folder();
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
@@ -236,9 +248,9 @@ fn one_bad_attack_gets_one_correction_and_a_second_attack() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "correct_plan",
-            "attack_plan_2"
+            "attack_risks_2"
         ]
     );
 }
@@ -246,7 +258,7 @@ fn one_bad_attack_gets_one_correction_and_a_second_attack() {
 #[test]
 fn an_attacker_that_is_always_bad_gets_four_attacks_and_then_the_person_sees_the_tests() {
     let (graph, roles) = sheet();
-    let worker = Script::new("attack_plan", 99);
+    let worker = Script::new("attack_risks", 99);
     let dir = folder();
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
@@ -258,11 +270,11 @@ fn an_attacker_that_is_always_bad_gets_four_attacks_and_then_the_person_sees_the
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "correct_plan",
-            "attack_plan_2",
+            "attack_risks_2",
             "correct_plan_2",
-            "attack_plan_3",
+            "attack_risks_3",
             "correct_plan_3",
             "attack_plan_4"
         ]
@@ -273,7 +285,7 @@ fn an_attacker_that_is_always_bad_gets_four_attacks_and_then_the_person_sees_the
 #[test]
 fn a_no_from_the_person_still_goes_to_the_planner_and_the_attacker() {
     let (graph, roles) = sheet();
-    let worker = Script::new("attack_plan", 0);
+    let worker = Script::new("attack_risks", 0);
     let dir = folder();
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
@@ -283,7 +295,13 @@ fn a_no_from_the_person_still_goes_to_the_planner_and_the_attacker() {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(
         worker.calls(),
-        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "plan",
+            "attack_risks"
+        ]
     );
 }
 
@@ -393,7 +411,11 @@ struct BadBuild {
 
 impl Worker for BadBuild {
     fn run(&self, job: &Job) -> Result<Outcome> {
-        self.calls.lock().unwrap().push(job.step.to_owned());
+        // `attack_tests` starts beside `attack_risks`, in each sequence.
+        let beside = job.step.starts_with("attack_tests");
+        if !beside {
+            self.calls.lock().unwrap().push(job.step.to_owned());
+        }
         for paper in job.writes {
             let path = job.dir.join("papers").join(paper);
             fs::write(path.join("file.md"), job.step)?;
@@ -414,7 +436,9 @@ impl Worker for BadBuild {
             let before = before.trim().to_owned();
             let files = git(&work, &["ls-tree", "--name-only", &before]);
             ok = !files.lines().any(|l| l == "build");
-            self.looked.lock().unwrap().push(before);
+            if !beside {
+                self.looked.lock().unwrap().push(before);
+            }
         }
         Ok(Outcome {
             ok,
@@ -450,10 +474,10 @@ fn after_a_bad_build_with_a_commit_the_attack_sees_the_code_from_before() {
     let want = [
         "test_before",
         "plan",
-        "attack_plan",
+        "attack_risks",
         "build",
         "plan",
-        "attack_plan",
+        "attack_risks",
     ];
     assert_eq!(calls, want);
     // The work copy holds the commit of the bad build.

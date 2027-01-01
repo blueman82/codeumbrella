@@ -12,7 +12,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 `muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
 
-An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
+Two attackers look for weak points in the plan at the same time, before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does. It also tries things that no example names.
 
@@ -244,6 +244,10 @@ You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
 
 The workers also refuse a new mark that turns a check off. To give a permission, name the mark or the version in one of those files. You can also name it in your answer at the tests question or the PR question. There you can also give the release date of a version. Start such an answer with `The person gave this yes.` or `The person gave this no.`
 
+The command `codeumbrella answer` looks for the words after such a start in your Claude chats of the project. A press in Hollis also counts. Only full sentences from the time of the run count. A message in Claude Desktop counts, but a Codex chat is no proof. Words after `/codeumbrella` are no proof, so type them in a message with no chat command. With no proof, the command refuses the answer, also in a terminal.
+
+After a refusal in a terminal, type the words in a Claude chat in the project folder. Then send the answer again. You can also send the text with no such start, but then it gives no permission.
+
 A card of Hollis can give a permission. It must have the line `This one needs your press.` The button of a different card gives none. Then give the permission in a chat. An answer of a chat, of an `order` for Hollis or of the rule of a goal gives no permission.
 
 ### Run a project check before the PR
@@ -454,6 +458,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a chat, tell the chat your answer.
    - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
    - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`. The start of the text also gives the name in the log, for example `A chat` after `The chat gave this yes`.
+   - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer.
    - The text of a yes at `approval` gets to a worker only after a `conflict` with `main`. For a necessary correction there, say no.
    - The start of the text gives the name in the heading that the worker reads. An example is `The person gave this yes`.
 
@@ -565,7 +570,7 @@ After a problem stops a run, the inspector looks for the cause. If a new try can
 
 Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test`, `required_checks` or `do_tasks`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
-Eight stops have their own cause:
+Nine stops have their own cause:
 
 | The note says | What you do |
 |---|---|
@@ -576,6 +581,7 @@ Eight stops have their own cause:
 | GitHub removed the PR from the merge queue with no merge | The note gives the reason of GitHub. A usual `resume` stops again. For a new try, write `merge` as the value of `at` in `state.json`, and then use `resume`. |
 | `body.md` has the heading `## For the person` or `## PR text checklist` | That text does not go to GitHub. Write `write_pr` as the value of `at` in `state.json`, and then use `resume`. Do not correct `body.md` by hand. |
 | `Step check: the fan part`, `Step check: the fan parts` or `Step run_tests: the fan part` | One or more checkers gave no result. The other checkers keep their results, and `resume` starts only the checkers with no result. If you changed the code by hand, first write `write_pr` as the value of `at` in `state.json`. Then `resume` starts all checkers again. |
+| `Step attack_plan: the fan part`, or the same with `attack_plan_2` or `attack_plan_3` | An attacker gave no result. The other attacker keeps its result, and `resume` starts only each attacker with no result. |
 | A different command works on this run | Wait until that command ends. After a kill, run `codeumbrella status <run-id>`. It repairs the run and shows Stopped. |
 
 The factory does not work in a linked git worktree.

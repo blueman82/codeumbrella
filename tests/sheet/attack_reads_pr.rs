@@ -11,10 +11,13 @@ const SHEETS: [&str; 2] = [
     "fuzz/seeds/fuzz_sheet/graph.example.yaml",
 ];
 
-const ATTACKS: [&str; 4] = [
-    "attack_plan",
-    "attack_plan_2",
-    "attack_plan_3",
+const ATTACKS: [&str; 7] = [
+    "attack_risks",
+    "attack_tests",
+    "attack_risks_2",
+    "attack_tests_2",
+    "attack_risks_3",
+    "attack_tests_3",
     "attack_plan_4",
 ];
 

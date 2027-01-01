@@ -1,33 +1,25 @@
 //! The provider part for Claude: it starts one `claude -p` worker for one step.
 
-use crate::codex::{ONE_PATH, bad_socket, check_socket};
+use crate::codex::check_claude_network;
 use crate::engine::{
-    AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Hidden, Job, Numbers,
-    Outcome, SHELL_TOOL, Shell, Stop, Worker, hook_env, is_builder, try_files, wait,
+    AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, Chat, HOOK, HOOK_SECONDS, Hidden, INIT, Job,
+    Numbers, Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, dialog_line, hook_env,
+    is_builder, list_files, prompt, quoted, try_files, wait, without_copies, without_span,
 };
 use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
-use std::{env, fmt::Write as _, fs, fs::File, path::Path};
+use std::{env, fs, fs::File, io, path::Path, path::PathBuf};
 
-/// The format of the result that each worker must give.
-pub(crate) const SCHEMA: &str = r#"{"type":"object","properties":{"ok":{"type":"boolean"},"summary":{"type":"string"}},"required":["ok","summary"],"additionalProperties":false}"#;
-
-/// The advice for a role file that is not there.
-pub(crate) const INIT: &str = "Run `codeumbrella init --update`.";
+pub use crate::engine::settings_path;
 
 /// The error for a reply with no `structured_output`.
 const NO_FORMAT: &str = "claude gave no result in the correct format";
-
-/// The fix for a bad project path.
-const RENAME: &str = "Rename the folder or move the project.";
-
-/// The one internet host that a project can give a Claude role.
-const API_HOST: &str = "api.anthropic.com";
 
 /// The tools of Claude that change a file.
 pub(crate) const EDITS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
@@ -105,7 +97,7 @@ impl Claude {
         let settings = settings
             .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
-        check_network(&settings, &path)?;
+        check_claude_network(&settings, &path)?;
         let (out, err) = try_files(job.dir, job.step);
         let settings = with_hooks(settings, job, &project, &out)?;
         let child = Command::new("claude")
@@ -147,67 +139,6 @@ impl Claude {
             "claude ended with an error: {status}"
         );
         result
-    }
-}
-
-/// Gives back the project path as text for the settings of a role.
-///
-/// # Errors
-/// Gives an error for a path that is not UTF-8 text. A path with a bad
-/// character also gives an error. The bad characters are `"`, `\`, `{`, `}`,
-/// `(`, `)`, `*`, `?`, `[`, `]` and each control character. No error has the
-/// path itself.
-pub fn settings_path(path: &Path) -> Result<&str> {
-    let Some(text) = path.to_str() else {
-        bail!("the project path is not UTF-8 text. {RENAME}");
-    };
-    // These characters can break the JSON text or get the run id. They can
-    // also close a rule `Tool(...)` or make a rule apply to more files.
-    if let Some(c) = text
-        .chars()
-        .find(|&c| c.is_control() || "\"\\{}()*?[]".contains(c))
-    {
-        bail!("the project path has a bad character: {c:?}. {RENAME}");
-    }
-    Ok(text)
-}
-
-/// Refuses settings with a bad socket entry, or with a host other than `API_HOST`.
-/// A text that is not JSON gets no check, so `claude` reports its error.
-fn check_network(settings: &str, path: &Path) -> Result<()> {
-    let file: serde_json::Value = serde_json::from_str(settings).unwrap_or_default();
-    let network = &file["sandbox"]["network"];
-    check_sockets(network, path)?;
-    let hosts = &network["allowedDomains"];
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    ensure!(
-        hosts.is_null() || *hosts == serde_json::json!([API_HOST]),
-        "the settings file {name} lets a worker connect to {hosts}. Keep only \"{API_HOST}\" in allowedDomains."
-    );
-    Ok(())
-}
-
-/// Refuses a socket entry that is not the one path of a local service. It
-/// also refuses a socket next to an internet host.
-fn check_sockets(network: &Value, file: &Path) -> Result<()> {
-    let all = &network["allowAllUnixSockets"];
-    if !all.is_null() && *all != false {
-        let cause = "It opens all sockets.";
-        return bad_socket(file, all, cause, "Remove allowAllUnixSockets.");
-    }
-    let sockets = &network["allowUnixSockets"];
-    if sockets.is_null() {
-        return Ok(());
-    }
-    let hosts = &network["allowedDomains"];
-    if !hosts.is_null() {
-        let cause = "A role with a socket cannot have an internet host.";
-        let repair = "Keep the socket or the internet host, not the two.";
-        return bad_socket(file, hosts, cause, repair);
-    }
-    match sockets.as_array().map(Vec::as_slice) {
-        Some([Value::String(path)]) => check_socket(file, path),
-        _ => bad_socket(file, sockets, "It is not a list with one path.", ONE_PATH),
     }
 }
 
@@ -276,13 +207,6 @@ fn paper_hook(job: &Job, project: &Path, trace: &Path) -> Value {
     );
     let hook = json!({"type": "command", "command": command, "timeout": 30});
     json!({"matcher": "Write|Edit", "hooks": [hook]})
-}
-
-/// The words as text for a shell, which reads each word as one word.
-fn quoted<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
-    let quote = |w: &str| format!("'{}'", w.replace('\'', r"'\''"));
-    let words: Vec<String> = words.into_iter().map(quote).collect();
-    words.join(" ")
 }
 
 /// Reads the reply text of a Claude worker. The result is the last line with
@@ -454,29 +378,128 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
     (exit, hidden)
 }
 
-/// Writes the instructions for one worker.
-pub(crate) fn prompt(job: &Job) -> String {
-    let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
-    let (task, step) = (job.task, job.step);
-    let papers = job.dir.join("papers");
-    let papers = papers.display();
-    let mut text = format!(
-        "Task: {task}\n\nYou do the step \"{step}\" of the run with the id {run}.\n\
-         Each paper is a folder in {papers}.\n"
-    );
-    let _ = writeln!(text, "Papers that you read: {}", job.reads.join(", "));
-    let _ = writeln!(text, "Papers that you write: {}", job.writes.join(", "));
-    if let Some(before) = job.before {
-        let (word, sum) = (if before.ok { "good" } else { "bad" }, &before.summary);
-        let _ = writeln!(text, "Result of the step before ({word}): {sum}");
+/// The chat files of the person: `projects/*/*.jsonl` in the folder of Claude.
+/// An error names a folder that is not readable.
+#[must_use]
+pub fn chats() -> Vec<Chat> {
+    let own = env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty());
+    let home = || env::home_dir().filter(|h| h.is_absolute());
+    let root = own
+        .map(PathBuf::from)
+        .or_else(|| Some(home()?.join(".claude")));
+    let Some(root) = root else {
+        return vec![Err(("HOME".into(), io::Error::other("it is no full path")))];
+    };
+    let mut found = Vec::new();
+    list_files(&root.join("projects"), "jsonl", true, &mut found);
+    found
+}
+
+/// The name of the dialog tool, as a line of a chat has it.
+const DIALOG: &str = "AskUserQuestion";
+
+/// Reads the lines of one chat, from its first line.
+#[derive(Default)]
+pub struct ChatReader {
+    /// The dialog calls in which the AI gave an answer or a note.
+    filled: HashSet<String>,
+    /// A dialog call was not readable, so the AI possibly filled it.
+    unread: bool,
+}
+
+impl ChatReader {
+    /// Reads the next line. Gives `None` for a line with no words of the
+    /// person.
+    pub fn said(&mut self, line: &str) -> Option<Said> {
+        // A chat can be large, so most lines do not get to the JSON reader.
+        let call = line.contains(&format!("\"{DIALOG}\""));
+        if !call && !line.contains("\"human\"") && !line.contains("\"answers\"") {
+            return None;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            self.unread |= call;
+            return None;
+        };
+        if v["type"] == "assistant" {
+            self.note_calls(&v);
+            return None;
+        }
+        let words = match v["type"].as_str()? {
+            "user" if v["origin"]["kind"] == "human" => {
+                let source = v["promptSource"].as_str()?;
+                let desktop = source == "sdk" && v["entrypoint"] == "claude-desktop";
+                (desktop || source == "typed" || source == "queued")
+                    .then(|| message(&v["message"]["content"]))?
+            }
+            "user" if !self.filled_by_ai(&v) => selections(&v)?,
+            "attachment" => {
+                let sent = &v["attachment"];
+                (sent["type"] == "queued_command" && sent["origin"]["kind"] == "human")
+                    .then(|| message(&sent["prompt"]))?
+            }
+            _ => return None,
+        };
+        Some(Said {
+            at: v["timestamp"].as_str()?.to_owned(),
+            folder: v["cwd"].as_str()?.into(),
+            words,
+        })
     }
-    if !job.ste.is_empty() {
-        let words = quoted(job.ste.iter().map(String::as_str));
-        let _ = writeln!(text, "STE command: {words}");
+
+    /// Keeps the id of each dialog call with an `answers` or `annotations`
+    /// of the AI. The result of such a dialog can show them as of the person.
+    fn note_calls(&mut self, v: &Value) {
+        let items = v["message"]["content"].as_array().into_iter().flatten();
+        for item in items.filter(|i| i["type"] == "tool_use" && i["name"] == DIALOG) {
+            let input = &item["input"];
+            if input["answers"].is_null() && input["annotations"].is_null() {
+                continue;
+            }
+            if let Some(id) = item["id"].as_str() {
+                self.filled.insert(id.to_owned());
+            }
+        }
     }
-    for line in job.changed {
-        let _ = writeln!(text, "{line}");
+
+    /// Tells if the AI possibly filled the dialog of this result.
+    fn filled_by_ai(&self, v: &Value) -> bool {
+        let mut items = v["message"]["content"].as_array().into_iter().flatten();
+        self.unread
+            || items.any(|i| {
+                let id = i["tool_use_id"].as_str();
+                id.is_some_and(|id| self.filled.contains(id))
+            })
     }
-    text.push_str("When you end, give ok and a short summary, as your rules page says.");
-    text
+}
+
+/// The words of a message: a text, or a list with items of the type `text`.
+fn message(content: &Value) -> String {
+    let items = content.as_array().into_iter().flatten();
+    let texts = items
+        .filter(|i| i["type"] == "text")
+        .filter_map(|i| i["text"].as_str());
+    let texts = content.as_str().into_iter().chain(texts);
+    // Copied text and a reminder of the software are not words of the person.
+    let own = |t| without_span(&without_copies(t, "pasted_content"), "system-reminder");
+    texts.map(own).collect::<Vec<_>>().join("\n")
+}
+
+/// The selections of a dialog, each on one line with its question. A program
+/// can answer the dialog of its own session, so that session does not count.
+fn selections(v: &Value) -> Option<String> {
+    let program = v["entrypoint"]
+        .as_str()
+        .is_some_and(|e| e.starts_with("sdk"));
+    if program || v["isSidechain"] == true {
+        return None;
+    }
+    let result = &v["toolUseResult"];
+    let answers = result["answers"].as_object()?;
+    let line = |question: &str| {
+        let notes = &result["annotations"][question]["notes"];
+        dialog_line(question, answers.get(question)?, notes.as_str())
+    };
+    let questions = result["questions"].as_array()?.iter();
+    let lines = questions.filter_map(|q| line(q["question"].as_str()?));
+    Some(lines.collect::<Vec<_>>().join("\n"))
 }

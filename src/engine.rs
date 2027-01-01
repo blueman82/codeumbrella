@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Read as _, Write as _};
+use std::iter::successors;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -811,6 +812,150 @@ pub fn parent_has_lock(dir: &Path) -> bool {
 /// The number of the command in `text`, the content of the file `lock`.
 fn holder(text: &str) -> Option<u32> {
     text.lines().next().and_then(number)
+}
+
+/// Writes the instructions for one worker.
+pub(crate) fn prompt(job: &Job) -> String {
+    let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
+    let (task, step) = (job.task, job.step);
+    let papers = job.dir.join("papers");
+    let papers = papers.display();
+    let mut text = format!(
+        "Task: {task}\n\nYou do the step \"{step}\" of the run with the id {run}.\n\
+         Each paper is a folder in {papers}.\n"
+    );
+    let _ = writeln!(text, "Papers that you read: {}", job.reads.join(", "));
+    let _ = writeln!(text, "Papers that you write: {}", job.writes.join(", "));
+    if let Some(before) = job.before {
+        let (word, sum) = (if before.ok { "good" } else { "bad" }, &before.summary);
+        let _ = writeln!(text, "Result of the step before ({word}): {sum}");
+    }
+    if !job.ste.is_empty() {
+        let words = quoted(job.ste.iter().map(String::as_str));
+        let _ = writeln!(text, "STE command: {words}");
+    }
+    for line in job.changed {
+        let _ = writeln!(text, "{line}");
+    }
+    text.push_str("When you end, give ok and a short summary, as your rules page says.");
+    text
+}
+
+/// The words as text for a shell, which reads each word as one word.
+pub(crate) fn quoted<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
+    let quote = |w: &str| format!("'{}'", w.replace('\'', r"'\''"));
+    let words: Vec<String> = words.into_iter().map(quote).collect();
+    words.join(" ")
+}
+
+/// The fix for a bad project path.
+const RENAME: &str = "Rename the folder or move the project.";
+
+/// Gives back the project path as text for the settings of a role.
+///
+/// # Errors
+/// Gives an error for a path that is not UTF-8 text. A path with a bad
+/// character also gives an error. The bad characters are `"`, `\`, `{`, `}`,
+/// `(`, `)`, `*`, `?`, `[`, `]` and each control character. No error has the
+/// path itself.
+pub fn settings_path(path: &Path) -> Result<&str> {
+    let Some(text) = path.to_str() else {
+        bail!("the project path is not UTF-8 text. {RENAME}");
+    };
+    // These characters can break the JSON text or get the run id. They can
+    // also close a rule `Tool(...)` or make a rule apply to more files.
+    if let Some(c) = text
+        .chars()
+        .find(|&c| c.is_control() || "\"\\{}()*?[]".contains(c))
+    {
+        bail!("the project path has a bad character: {c:?}. {RENAME}");
+    }
+    Ok(text)
+}
+
+/// The format of the result that each worker must give.
+pub(crate) const SCHEMA: &str = r#"{"type":"object","properties":{"ok":{"type":"boolean"},"summary":{"type":"string"}},"required":["ok","summary"],"additionalProperties":false}"#;
+
+/// The advice for a role file that is not there.
+pub(crate) const INIT: &str = "Run `codeumbrella init --update`.";
+
+/// `text` with no copy from `<tag id="…">` to `</tag id="…">` with the same
+/// id. With no end mark, all text after the start goes. A line end takes the
+/// position of each copy, so no sentence goes across it.
+pub(crate) fn without_copies(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag} id=\""), format!("</{tag} id=\""));
+    let (mut kept, mut rest) = (String::new(), text);
+    while let Some((before, after)) = rest.split_once(&open) {
+        let id = after.split_once('"').map_or(after, |(id, _)| id);
+        let end = format!("{close}{id}\">");
+        kept.push_str(before);
+        kept.push('\n');
+        rest = after.split_once(&end).map_or("", |(_, rest)| rest);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+/// `text` with no part from `<tag>` to the last `</tag>`. A later `<tag>` with
+/// no end mark goes too.
+pub(crate) fn without_span(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let Some((before, after)) = text.split_once(&open) else {
+        return text.to_owned();
+    };
+    let after = after.rsplit_once(&close).map_or("", |a| a.1);
+    let after = after.split_once(&open).map_or(after, |a| a.0);
+    format!("{before}\n{after}")
+}
+
+/// A selection in a dialog on one line, with its question and the added words.
+/// `selected` is a text, or a list of texts. Gives `None` for other values.
+pub(crate) fn dialog_line(question: &str, selected: &Value, notes: Option<&str>) -> Option<String> {
+    let selected = match selected {
+        Value::Array(all) => all
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        one => one.as_str()?.to_owned(),
+    };
+    let mut line = format!("Question: {question} Selected: {selected}");
+    if let Some(notes) = notes.filter(|n| !n.trim().is_empty()) {
+        line = format!("{line} Notes: {notes}");
+    }
+    Some(line.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// A text of the person in a chat, with the time and the folder of its line.
+#[derive(Debug)]
+pub struct Said {
+    /// The time as the chat has it.
+    pub at: String,
+    /// The folder of the chat at this line.
+    pub folder: PathBuf,
+    /// The words of the person.
+    pub words: String,
+}
+
+/// A chat file, or a folder that is not readable with its cause.
+pub type Chat = Result<PathBuf, (PathBuf, std::io::Error)>;
+
+/// Adds each file of `dir` with the ending `ext` to `found`. With `top`, the
+/// files are one folder below. A folder that is not readable gives an error.
+pub(crate) fn list_files(dir: &Path, ext: &str, top: bool, found: &mut Vec<Chat>) {
+    let paths = fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
+    let mut paths = match paths {
+        Ok(paths) => paths,
+        Err(e) => return found.push(Err((dir.into(), e))),
+    };
+    paths.sort_by_key(fs::DirEntry::path);
+    for path in paths.iter().map(fs::DirEntry::path) {
+        if top && path.is_dir() {
+            list_files(&path, ext, false, found);
+        } else if !top && path.extension().is_some_and(|x| x == ext) {
+            found.push(Ok(path));
+        }
+    }
 }
 
 /// Who gave the answer `word` with the text `text`. A chat and Hollis name
@@ -1769,12 +1914,31 @@ impl Run {
         Ok(())
     }
 
-    /// The last line of the log of a step with the role `attacker`. `true`: a
-    /// step that writes `spec` or `tests` ended after it.
+    /// The last line of the log of an attack. An attack is a fan with a part of
+    /// the role `attacker`, or a step of that role that is no fan part. `true`:
+    /// a step that writes `spec` or `tests` ended after it.
     fn last_attack(&self, graph: &Graph) -> Option<(Value, bool)> {
         let lines = json_lines(&self.dir.join("log.jsonl"));
         let step = |line: &Value| line["step"].as_str().and_then(|n| graph.steps.get(n));
-        let is_attack = |l: &Value| step(l).is_some_and(|s| s.role.as_deref() == Some("attacker"));
+        let attacker = |s: &Step| s.role.as_deref() == Some("attacker");
+        let part = |name: &Value| {
+            let mut fans = graph.steps.values().flat_map(|s| &s.fan);
+            fans.any(|p| name == p.as_str())
+        };
+        // The line of a fan with an error has only the note of the stop.
+        let stopped = |l: &Value| {
+            let note = format!("Step {}: ", l["step"].as_str().unwrap_or_default());
+            l["summary"].as_str().is_some_and(|t| t.starts_with(&note))
+        };
+        let is_attack = |l: &Value| {
+            step(l).is_some_and(|s| match s.kind {
+                Kind::Fan => {
+                    let mut parts = s.fan.iter().filter_map(|p| graph.steps.get(p));
+                    !stopped(l) && parts.any(attacker)
+                }
+                _ => attacker(s) && !part(&l["step"]),
+            })
+        };
         let at = lines.iter().rposition(is_attack)?;
         let writes = |l: &Value| {
             step(l).is_some_and(|s| s.writes.iter().any(|w| w == "spec" || w == "tests"))
@@ -1795,11 +1959,21 @@ impl Run {
             return Err("the spec or a test changed after the attack".to_owned());
         }
         let summary = attack["summary"].as_str().unwrap_or_default();
+        let step = attack["step"].as_str().and_then(|n| graph.steps.get(n));
+        // The report of a fan starts with a part name, so each part gets its
+        // own look.
+        let cut = step.into_iter().flat_map(|s| &s.fan).find_map(|part| {
+            let head = format!("{part} (good): ");
+            let at = summary.find(&format!("{head}Not complete:"))?;
+            summary.get(at + head.len()..)
+        });
+        if let Some(cut) = cut {
+            return Err(one_line(cut));
+        }
         if attack["ok"] != true || summary.starts_with("Not complete:") {
             return Err(one_line(summary));
         }
         // A step with the same step in both lines starts no correction.
-        let step = attack["step"].as_str().and_then(|n| graph.steps.get(n));
         if step.is_some_and(|s| s.on_bad.is_some() && s.next == s.on_bad) {
             return Err("the last attack comes from a step that starts no correction".to_owned());
         }
@@ -1808,14 +1982,21 @@ impl Run {
 
     /// The conditions of the rule for the question about the PR.
     fn judge_approval(&self, graph: &Graph) -> Result<(), String> {
-        let fans: Vec<&String> = (graph.steps.iter())
-            .filter(|(_, s)| s.kind == Kind::Fan)
-            .map(|(name, _)| name)
-            .collect();
-        if fans.is_empty() {
+        // An attack of the plan: a fan of the role `attacker` before the tests
+        // question. Such a fan checks no code.
+        let of_plan = |s: &Step| {
+            let next = |n: &&str| graph.steps.get(*n)?.next.as_deref();
+            let mut after = successors(s.next.as_deref(), next).take(graph.steps.len());
+            s.role.as_deref() == Some("attacker") && after.any(|n| n == TESTS)
+        };
+        let fans = || graph.steps.iter().filter(|(_, s)| s.kind == Kind::Fan);
+        if fans().all(|(_, s)| of_plan(s)) {
             return Err("the sheet has no fan step".to_owned());
         }
-        for name in fans {
+        let last = self.last_attack(graph).map(|(line, _)| line);
+        // An earlier attack of the plan does not count.
+        let counts = |name: &str| last.as_ref().is_none_or(|l| l["step"] == name);
+        for (name, _) in fans().filter(|(name, s)| !of_plan(s) || counts(name)) {
             match self.state.results.get(name) {
                 None => return Err(format!("there is no result of {name}")),
                 Some(result) if !result.ok => return Err(format!("a bad result of {name}")),

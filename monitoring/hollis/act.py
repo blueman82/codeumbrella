@@ -50,6 +50,19 @@ def answer_words(text):
     return WRITTEN.sub('', ' '.join(seen.split()))[:WORDS]
 
 
+def record_press(project, args):
+    """Writes the proof of a press into the run folder. The factory needs it for an answer with a start of the person."""
+    rest = args[args.index('answer') + 1:]  # options can come before `answer`
+    if len(rest) < 4 or not rest[3].startswith(tuple(GIVEN.values())):
+        return
+    run, step, answer, text = rest
+    try:
+        with open(f'{project}/.codeumbrella/runs/{run}/pressed.jsonl', 'a') as f:
+            f.write(json.dumps(dict(step=step, answer=answer, text=text)) + '\n')
+    except OSError as err:
+        raise Refused(f'I could not write the record of your press, so I sent nothing: {err.strerror}.') from err
+
+
 def text_of(path):
     try:
         return open(path, errors='replace').read(LONG)
@@ -595,6 +608,8 @@ class Acts:
                 raise Refused('That changed after I showed it. A chat or the factory was first. Please ask me again.')
             if c['do'] == 'next' and self.free(c['project'])[:1] + [folder_print(os.path.dirname(c['mark'][0]))] != c['mark']:
                 raise Refused('The queue changed after I showed it. Ask me again.')
+            if c['do'] == 'answer':
+                record_press(c['project'], c['args'])
             self.start(c['args'], c['project'], c.get('task'))
             return dict(answer='The factory has your answer.', stop='It is stopped.', resume='It goes on.', clean='Its work files are removed.').get(c['do'], 'It has started.')
 
