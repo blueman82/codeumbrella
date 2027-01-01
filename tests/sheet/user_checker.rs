@@ -103,12 +103,22 @@ fn check_use_has_the_role_user_reads_only_spec_and_writes_no_paper() {
     assert!(part.max_tries.is_none());
 }
 
+/// The two attackers of each of the first three attacks.
+const ATTACKERS: [&str; 6] = [
+    "attack_risks",
+    "attack_tests",
+    "attack_risks_2",
+    "attack_tests_2",
+    "attack_risks_3",
+    "attack_tests_3",
+];
+
 #[test]
 fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
     let graph = common::default_sheet();
     let mut names: Vec<&str> = graph.steps.keys().map(String::as_str).collect();
     names.sort_unstable();
-    let mut want = [
+    let mut want = vec![
         "copy",
         "plan",
         "attack_plan",
@@ -118,12 +128,6 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "attack_plan_3",
         "correct_plan_3",
         "attack_plan_4",
-        "attack_risks",
-        "attack_tests",
-        "attack_risks_2",
-        "attack_tests_2",
-        "attack_risks_3",
-        "attack_tests_3",
         "ste_check_plan",
         "correct_words",
         "required_checks",
@@ -198,6 +202,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "wait_for_goal",
         "clean_goal",
     ];
+    want.extend(ATTACKERS);
     want.sort_unstable();
     assert_eq!(names, want);
     // Only the fan of `check` names the new step.
