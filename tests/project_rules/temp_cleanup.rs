@@ -3,6 +3,9 @@
 //! folder at the end of a test, also after a bad result. The guard also
 //! checks that the folder is gone. `tests/temp_folders` looks for the folders
 //! that stay after all tests.
+//!
+//! They also test `start` of that file. Its guard stops a command and the
+//! group of that command at the end of a test.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -10,11 +13,13 @@ use crate::common;
 
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -40,6 +45,30 @@ const STAYS: &str = "CU_TEMP_CLEANUP_STAYS";
 
 /// The value that gives the child test the file for its folder name.
 const KILLED: &str = "CU_TEMP_CLEANUP_KILLED";
+
+/// The value that gives the child test the project for its bad result.
+const FAILS: &str = "CU_TEMP_CLEANUP_FAILS";
+
+/// The value that tells the child test that `kill` does not work.
+const REFUSED: &str = "CU_TEMP_CLEANUP_REFUSED";
+
+/// The id of the run in that project.
+const RUN: &str = "run-1-0001";
+
+/// A `ps` that makes the file `at-work` and then works for 600 seconds. The
+/// command that started it waits for its end.
+const SLOW_PS: &str = "#!/bin/sh\n: > at-work\nsleep 600\n";
+
+/// Starts a command with its output in the file `$1`. The command and each
+/// command that it starts keep the pipe of the test open as number 9.
+const KEEP: &str = r#"out=$1; shift; exec 9>&1 "$@" > "$out" 2>&1"#;
+
+/// The test files of the automatic start.
+const STARTERS: [&str; 3] = [
+    "main/auto_start.rs",
+    "main/auto_start_faults.rs",
+    "main/auto_start_holds.rs",
+];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -195,6 +224,16 @@ fn shell(lines: &str, out: &Path, note: &Path) -> Child {
     command.args(["-c", lines]).env("NOTE", note);
     command.stdin(Stdio::null()).stdout(file).process_group(0);
     command.spawn().expect("start a shell")
+}
+
+/// Gives a sign when no command has the other end of `pipe` open.
+fn closed(mut pipe: ChildStdout) -> mpsc::Receiver<()> {
+    let (send, end) = mpsc::channel();
+    thread::spawn(move || {
+        pipe.read_to_end(&mut Vec::new()).ok();
+        send.send(()).ok();
+    });
+    end
 }
 
 #[test]
@@ -642,6 +681,191 @@ fn a_folder_of_a_killed_test_is_not_in_the_record() {
     let path = PathBuf::from(read(&note));
     assert!(path.is_dir(), "no folder {}", path.display());
     assert_eq!(common::take_kept(&record), Vec::<String>::new());
+}
+
+/// Gives a bad result while the built command is at work, only in a child of
+/// the next test. The file `group` gets the number of the command.
+#[test]
+fn failed_child() {
+    let Some(dir) = env::var_os(FAILS) else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    let bin = dir.join("bin");
+    let path = env::var("PATH").unwrap_or_default();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
+    command.args(["status", "--wait", RUN]).current_dir(&dir);
+    command.env("PATH", format!("{}:{path}", bin.display()));
+    command.env("XDG_CONFIG_HOME", dir.join("config"));
+    command.env("HOME", dir.join("home"));
+    command.stdin(Stdio::null()).stdout(Stdio::null());
+    command.stderr(Stdio::null());
+    let live = common::start(&mut command);
+    fs::write(dir.join("group"), live.id().to_string()).expect("write a file");
+    let at_work = || dir.join("at-work").exists();
+    common::wait_for(common::SILENCE, "a command at work", || 0, at_work);
+    panic!("a bad result of a test");
+}
+
+/// The command waits for a simulated `ps`, and that `ps` waits for a `sleep`.
+/// Each of them keeps the pipe of this test open. So the pipe closes only when
+/// no command of the failed test stays.
+#[test]
+fn a_failed_test_leaves_no_command() {
+    if skip() {
+        return;
+    }
+    let dir = common::temp_folder("failed");
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).expect("make a folder");
+    common::put_tool(&bin, "ps", SLOW_PS);
+    let run = dir.join(".codeumbrella/runs").join(RUN);
+    fs::create_dir_all(&run).expect("make a folder");
+    // With a number in this file, the command starts `ps`.
+    fs::write(run.join("lock"), "1").expect("write a file");
+    let out = dir.join("out");
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", KEEP, "sh"]).arg(&out);
+    command.arg(env::current_exe().expect("own path"));
+    command.args(["temp_cleanup::failed_child", "--exact"]);
+    command.env(FAILS, dir.path());
+    command.stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut child = common::start(&mut command);
+    let end = closed(child.stdout.take().expect("the pipe"));
+    let good = common::ended(&mut child, &out, common::SILENCE);
+    let gone = end.recv_timeout(common::SILENCE).is_ok();
+    if !gone {
+        // This test also keeps no command after its own bad result.
+        signal("-KILL", &format!("-{}", read(&dir.join("group"))));
+    }
+    let text = read(&out);
+    assert_eq!(good, Some(false), "{text}");
+    assert!(text.contains("a bad result of a test"), "{text}");
+    assert!(gone, "a command of the failed test stays: {text}");
+}
+
+/// The test has no bad result here. The guard also stops the shell and its
+/// `sleep`, and it waits for the shell. `kill -0` still finds an ended child
+/// if no command waited for it.
+#[test]
+fn the_end_of_a_good_test_stops_the_group_and_waits() {
+    if skip() {
+        return;
+    }
+    let dir = common::temp_folder("good-end");
+    let sign = dir.join("at-work");
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "sleep 600 &\n: > \"$NOTE\"\nwait\n"]);
+    command.env("NOTE", &sign).stderr(Stdio::null());
+    command.stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut live = common::start(&mut command);
+    let end = closed(live.stdout.take().expect("the pipe"));
+    let pid = live.id().to_string();
+    let at_work = || sign.exists();
+    common::wait_for(common::SILENCE, "a command at work", || 0, at_work);
+    drop(live);
+    let stays = signal("-0", &pid);
+    let gone = end.recv_timeout(common::SILENCE).is_ok();
+    if !gone {
+        // This test also keeps no command after its own bad result.
+        signal("-KILL", &format!("-{pid}"));
+    }
+    assert!(gone, "a command of the group stays");
+    assert!(!stays, "the guard did not wait for its command");
+}
+
+/// Drops the guard of a command while `kill` does not work, only in a child
+/// of the next test. It does this after a bad result and after a good one. A
+/// second panic of the guard stops the child with a signal.
+#[test]
+fn refused_child() {
+    if env::var_os(REFUSED).is_none() {
+        return;
+    }
+    for bad in [true, false] {
+        let mut command = Command::new("/bin/sleep");
+        command.arg("600").stdin(Stdio::null());
+        command.stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut live = common::start(&mut command);
+        let end = closed(live.stdout.take().expect("the pipe"));
+        let done = catch_unwind(AssertUnwindSafe(move || {
+            let _keep = live;
+            assert!(!bad, "a bad result of a test");
+        }));
+        assert_eq!(done.is_err(), bad, "the guard gave a panic");
+        let gone = end.recv_timeout(common::SILENCE).is_ok();
+        assert!(gone, "the command stays, bad: {bad}");
+    }
+}
+
+/// The first `kill` gives exit 1. The second folder has no `kill`, so the
+/// guard cannot start it. In the two conditions, the guard gives no panic and
+/// stops its own command.
+#[test]
+fn a_kill_that_does_not_work_gives_no_panic() {
+    if skip() {
+        return;
+    }
+    let dir = common::temp_folder("refused");
+    let [refuses, missing] = ["refuses", "missing"].map(|name| dir.join(name));
+    for bin in [&refuses, &missing] {
+        fs::create_dir_all(bin).expect("make a folder");
+    }
+    common::put_tool(&refuses, "kill", "#!/bin/sh\nexit 1\n");
+    for bin in [&refuses, &missing] {
+        let out = bin.join("out");
+        let file = fs::File::create(&out).expect("make a file");
+        let mut command = Command::new(env::current_exe().expect("own path"));
+        command.args(["temp_cleanup::refused_child", "--exact", "--nocapture"]);
+        command.env(REFUSED, "1").env("PATH", bin);
+        command.stdin(Stdio::null()).stdout(Stdio::null());
+        command.stderr(file);
+        let mut child = common::start(&mut command);
+        let good = common::ended(&mut child, &out, common::SILENCE);
+        let text = read(&out);
+        assert_eq!(good, Some(true), "{}: {text}", bin.display());
+        // The text shows that the child did its work.
+        assert!(text.contains("a bad result of a test"), "{text}");
+    }
+}
+
+/// The computer can give the number of an ended command to a new command. So
+/// the guard sends no signal after the end. Here, a `sleep` stays in the group
+/// of the ended shell, and it shows a signal.
+#[test]
+fn the_group_of_an_ended_command_gets_no_signal() {
+    if skip() {
+        return;
+    }
+    let dir = common::temp_folder("ended");
+    let note = dir.join("pid");
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "sleep 600 &\necho $! > \"$NOTE\"\n"]);
+    command.env("NOTE", &note).stderr(Stdio::null());
+    command.stdin(Stdio::null()).stdout(Stdio::null());
+    let mut shell = common::start(&mut command);
+    let good = common::ended(&mut shell, &note, common::SILENCE);
+    drop(shell);
+    let pid = read(&note);
+    // This signal has a good result only if the `sleep` is at work.
+    let at_work = signal("-KILL", pid.trim());
+    assert_eq!(good, Some(true), "the shell had a bad result");
+    assert!(at_work, "the group of the ended command got a signal");
+}
+
+/// This test reads the text of three test files. Only the shared function
+/// gives a command its guard, so these files have no other start.
+#[test]
+fn the_tests_of_the_automatic_start_use_the_shared_start() {
+    let files = test_files();
+    for name in STARTERS {
+        let found = files.iter().find(|(file, _)| file == name);
+        let (_, text) = found.unwrap_or_else(|| panic!("no file {name}"));
+        assert!(text.contains("common::start("), "{name}: no guard");
+        let own = text.lines().filter(|l| l.contains(".spawn("));
+        let own: Vec<&str> = own.collect();
+        assert_eq!(own, Vec::<&str>::new(), "{name}: no guard");
+    }
 }
 
 #[test]

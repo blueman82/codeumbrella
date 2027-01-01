@@ -2,9 +2,9 @@
 
 Codeumbrella is a software factory. You give it a task. It gives the task to workers (AI sessions). They plan, write and check the code.
 
-Code goes into `main` only after two things. First, the code agrees with the tests that you gave approval for. Second, you gave approval for the PR.
+Code goes into `main` only after two things. By default, you give approval for the tests and for the PR. The block `ask_person` can let machine checks give them.
 
-The factory stops two times for you. First, you look at the tests. Second, you give approval for the `pull request` (PR). A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`. You answer yes or no each time.
+By default, the factory stops two times for you: for the tests, and for the `pull request` (PR). With `ask_person`, machine checks can answer. A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`. You answer yes or no each time.
 
 The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
@@ -14,7 +14,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 The step `recall` also lists the last merged changes of each file in the line `Files:`. It writes this list and the hits into `recall.txt` in the run folder, and the planner reads that file. A computer with no `muninn` also gets the list. It gives no error, and the run goes on.
 
-Two attackers look for weak points in the plan at the same time, before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
+Two attackers look for weak points in the plan at the same time, before the tests question. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does. It also tries things that no example names.
 
@@ -456,7 +456,7 @@ Some services have no socket, only a local `TCP` address, such as `localhost:543
 
 ### Run each required test with a good and a bad input
 
-A test can accept an input that it must refuse. The optional step `required_checks` finds such a test before you see the tests question. It is off by default.
+A test can accept an input that it must refuse. The optional step `required_checks` finds such a test before the tests question. It is off by default.
 
 In this example, the application accepts package versions up to a maximum. Version 2.5 is good. Version 9.0 is above the maximum.
 
@@ -545,7 +545,7 @@ The update prints one line for each file that it changed. `Updated` means that y
 
 The sheet `graph.yaml` merges key by key, so one clash does not replace the full file. A clash means that you and the new default changed the same key. For a setting, your value wins.
 
-The settings for the workers are `provider`, `model`, `effort` and `again_model`. The limits are `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. The other settings are `enabled` of `global_override`, `checks`, `macos_checks_let_worker_code_read_tokens` and `ste`.
+The settings for the workers are `provider`, `model`, `effort` and `again_model`. The limits are `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. The other settings are `enabled` of `global_override`, the two keys of `ask_person`, `checks`, `macos_checks_let_worker_code_read_tokens` and `ste`.
 
 For each other key, the new default wins. A key that the new default removed goes away. A step that only you added stays. `no_start` and `no_wait` get the names of the new default and the names that you added.
 
@@ -567,6 +567,25 @@ A run with the status `Running` stops the update. So do a new run folder with no
 | The PR | The supervisor merges. Then it adds the lessons to `.codeumbrella/lessons.md`, and removes done entries with a merged PR. Then it puts the follow-up tasks into the queue. Then `clean_up` removes the two copies of the run and the copy of the approved files. | The planner corrects the spec and the tests. You see the tests again. The same PR gets the new code, a new title and a new text. |
 
 A point of your task can have two meanings. Then the planner makes a decision and lists it at the top of the spec. At the tests stop, the chat tells you each such decision. In a terminal, read the top of `.codeumbrella/runs/<run-id>/papers/spec/spec.md`.
+
+The block `ask_person` at the top of `.codeumbrella/graph.yaml` tells who answers:
+
+```yaml
+ask_person: {look_at_tests: true, approval: true}
+```
+
+With `true`, you get the question. That is the default. With `false`, machine checks can answer it. So there are four combinations: you get the two questions, only the tests, only the PR or no question. A run uses the values from its start, and no worker can change them. With `approval: false`, a new run shows a line that starts with `Warning:`.
+
+Machine checks do not find each fault. From 31 December 2026 to 1 January 2027, a chat answered after good machine checks. It said no to 10 of 65 tests questions and to 9 of 61 PR questions.
+
+The machine checks answer only with each proof. If not, you get the question with the cause. You always get it for these:
+
+- A change of a permission, a wall, a rules page or these two settings.
+- A weaker check, test or hold.
+- A change in `.github`, `.claude` or `.codeumbrella`.
+- A permanent step, such as a release to live users.
+
+After a no in a run, you get each question of that run. A goal keeps its questions as they are. The PR text names the machine checks that answered.
 
 ## Provider, model and effort
 

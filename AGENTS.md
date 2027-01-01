@@ -4,17 +4,17 @@ This file is for all agents. `CLAUDE.md` imports it.
 
 ## What this project is
 
-Codeumbrella is a software factory. A person gives it a task. In a usual run, it puts code into `main` only after two things. First, the code agrees with the tests that the person gave approval for. Second, the person gave approval for the PR. For a goal, the person gives approval for the list and for the last PR.
+Codeumbrella is a software factory. A person gives it a task. In a usual run, it puts code into `main` only after two things. By default, the person gives approval for the tests and for the PR. The block `ask_person` can let machine checks give them. (D230) For a goal, the person gives approval for the list and for the last PR.
 
 The factory is written in Rust. The projects that go through it can be in each language. Knowledge of one language is only in the language pages (`roles/languages/`). The supervisor, the default sheet and the rules pages of the roles have none. Only the seven page file names in the file list of `init` are permitted.
 
 The heart is an instruction sheet (`.codeumbrella/graph.yaml` in each project) and a small supervisor that reads the sheet and does what it says. The supervisor starts workers, keeps a notebook, and stops for the person. The sheet sets the provider of each step.
 
-The supervisor knows three things about software work. They are the exit code of a marked test command, an edit after it, and an error that comes again. All knowledge of the steps is in the sheet and in the rules pages.
+The supervisor knows four things about software work. They are the exit code of a marked test command, an edit after it, an error that comes again and the proofs of an answer. All knowledge of the steps is in the sheet and in the rules pages.
 
 ## What only the person does
 
-- The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. The merge comes only after these two answers. In a run of a goal, the rule of the supervisor gives them.
+- The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. By default the person gets the two questions. The block `ask_person` can let machine checks answer them, and a goal uses its rule. (D230)
 - No worker, inspector or chat answers these two or `look_at_tasks`. Only Hollis can, with an `order` of the person for named tasks, not for `look_at_tasks`. The chat that owns issues 149 and 161 can answer the first two, not in a goal. It answers `look_at_tasks` and `approve_goal` of its goals. Its yes needs a helper's OK. In a goal, Hollis answers none. The rule answers no `look_at_tasks` or `approve_goal`. (D143, D155, D159, D171, D183)
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.

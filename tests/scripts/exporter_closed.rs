@@ -1,6 +1,7 @@
 //! Tests of the end of a stop after `codeumbrella clean`, in the table `stops`
 //! of `scripts/metrics-exporter`. A cleaned run can go on after a `resume`.
-//! The tests start the script in the temp folder. No worker and no network.
+//! The last test is about the table `waits`. The tests start the script in the
+//! temp folder. No worker and no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -14,13 +15,18 @@ use std::process::{Command, Output};
 /// The id of the run of each test.
 const ID: &str = "run-1764583200-0001";
 
-/// Prints each row of the table `stops` as one JSON array.
-const QUERY: &str = r#"
+/// Prints each row of the query `$2` as one JSON array.
+const QUERY: &str = r"
 import json, sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
-sql = 'SELECT ended, how, "by" FROM stops ORDER BY stopped'
-print(json.dumps([list(row) for row in con.execute(sql)]))
-"#;
+print(json.dumps([list(row) for row in con.execute(sys.argv[2])]))
+";
+
+/// The end of each stop.
+const STOPS: &str = r#"SELECT ended, how, "by" FROM stops ORDER BY stopped"#;
+
+/// The count of the waits for the person.
+const WAITS: &str = "SELECT count(*) FROM waits";
 
 /// The time of the event `n`. The first event has the number 1.
 fn at(n: usize) -> String {
@@ -37,6 +43,9 @@ fn lines(events: &[(&str, &str)]) -> String {
         if *name == "stopped" {
             event["step"] = json!("build");
             event["why"] = json!("problem");
+        }
+        if ["asked", "answered"].contains(name) {
+            event["step"] = json!("approval");
         }
         if !by.is_empty() {
             event["by"] = json!(by);
@@ -58,6 +67,12 @@ fn good(command: &mut Command) -> Output {
 /// Starts the exporter for one run with these events. It gives `ended`, `how`
 /// and `by` of each stop.
 fn stops(events: &[(&str, &str)]) -> Value {
+    rows(events, STOPS)
+}
+
+/// Starts the exporter for one run with these events. It gives the rows of
+/// the query `sql`.
+fn rows(events: &[(&str, &str)], sql: &str) -> Value {
     let dir = common::temp_folder("exporter-closed");
     let project = dir.join("project");
     let run = project.join(".codeumbrella/runs").join(ID);
@@ -80,7 +95,7 @@ fn stops(events: &[(&str, &str)]) -> Value {
     exporter.env("XDG_DATA_HOME", dir.join("data"));
     good(&mut exporter);
     let mut query = Command::new("python3");
-    query.args(["-I", "-c", QUERY]).arg(&db);
+    query.args(["-I", "-c", QUERY]).arg(&db).arg(sql);
     let out = good(&mut query);
     serde_json::from_slice(&out.stdout).expect("JSON")
 }
@@ -122,4 +137,13 @@ fn each_stop_of_a_cleaned_run_gets_its_own_end() {
 fn a_cleaned_run_that_did_not_go_on_stays_closed_by_clean() {
     let events = [("stopped", ""), ("closed", "clean")];
     assert_eq!(stops(&events), json!([[at(2), "closed", "clean"]]));
+}
+
+/// An event with no `by` is an answer that the run waited for.
+#[test]
+fn an_answer_of_the_machine_checks_is_no_wait_for_the_person() {
+    for (by, count) in [("", 1), ("goal", 0), ("machine_checks", 0)] {
+        let events = [("asked", ""), ("answered", by)];
+        assert_eq!(rows(&events, WAITS), json!([[count]]), "{by}");
+    }
 }

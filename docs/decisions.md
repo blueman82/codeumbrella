@@ -4293,3 +4293,53 @@ These sentences of D105 no longer apply:
 - "Each work copy has the name `work`. So a hit from the work copy can come from a different project."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D230.
+
+## D230. Machine checks can answer the two questions of a task
+
+Date: 1 January 2027.
+
+The permission of the person: on 27 December 2026 at 17:36 UTC the person wrote in the chat: "Make it configurable in graph for yes / yes tests / pr or no/no and sources guide you and the issue on where non human takes over". The chat then showed the limits, and the person wrote "Agreed" at 17:41.
+
+The two solutions:
+
+- A rule in `src/engine.rs` that uses the judges of a goal. We use this one.
+- A set of commands in the sheet, as `skip_if`. We rejected it. A skip writes no event `answered`, and it copies the check of the GitHub record into shell text.
+
+The decisions:
+
+- The settings are one block, `ask_person`. A line on each step was the other selection. `init --update` merges one block key by key.
+- The default is that the person gets the question, because earlier runs had a no after good machine checks.
+- The attackers and the safety checker tell with a full line what the supervisor cannot see.
+- A task with only documents has no new test, so its tests question goes to the person.
+- An answer of the machine checks sets the counts of `reset_tries` and the starts of the inspector to 0. Each yes starts a new cycle. The new tries have an end, because the machine checks answer a question 3 times at the maximum. The cost limit `max_dollars` does not start again.
+
+These sentences no longer apply:
+
+- `AGENTS.md`: "In a usual run, it puts code into `main` only after two things." Also: "Second, the person gave approval for the PR."
+- `AGENTS.md`: "The merge comes only after these two answers."
+- `AGENTS.md`: "In a run of a goal, the rule of the supervisor gives them."
+- `AGENTS.md`: "The supervisor knows three things about software work."
+- `docs/rules/safety.md`: "the run always stops for the person's approval."
+- `docs/rules/safety.md`: "A run that is not in a goal keeps its two questions, also with the block."
+- `docs/rules/sheet.md`: "A `type: person` step stops the run until the person answers yes or no."
+- `docs/rules/sheet.md`: "The rule answers only `look_at_tests` and `approval`, and only in a task run of a goal."
+- `docs/rules/sheet.md`: the line that gave a new attack only to a task run of a goal.
+- `README.md`: "Second, you gave approval for the PR."
+- `README.md`: "The factory stops two times for you."
+- `README.md`, part `Your two answers`: you answer each of the two questions.
+- `ARCHITECTURE.md`: "The merge comes only after your yes."
+- `ARCHITECTURE.md`: "A usual run has no new attack."
+- `skills/codeumbrella/SKILL.md`: "it stops two times for the person."
+- `ARCHITECTURE.md` and `skills/codeumbrella/SKILL.md`: a run from the queue stops at `look_at_tests`, "as each run does".
+- `ARCHITECTURE.md` and `docs/rules/safety.md`: "Then `ste_check_plan` checks the words, and the person sees the tests."
+- `ARCHITECTURE.md`: "Only in a run of a goal, a subsequent correction of the words starts that attack again."
+- `monitoring/README.md`: "It stops at the ball for your two questions".
+- `docs/diagrams/path.svg` and `path.html`: "Only you answer".
+- `ARCHITECTURE.md` and the comments of `graph.example.yaml`: "You see the tests again only if the ... `skip_if` ... is bad."
+- The comments of `graph.example.yaml`: "You then see the tests again."
+- `README.md`: "before you see the tests" and "before you see the tests question".
+- `docs/rules/safety.md`: "A no with a text goes to the planner, and the person sees the tests again."
+- `roles/planner.md`: "The person sees the tests again."
+- `skills/codeumbrella/SKILL.md`: "The person then sees the tests again."
+
+Rule: the lines with the mark D230 in `AGENTS.md` and `docs/rules/`.

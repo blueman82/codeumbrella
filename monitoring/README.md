@@ -116,7 +116,7 @@ The next `./install.sh` also updates a Hollis that is on. If the new version doe
 
 To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go to `http://127.0.0.1:8851` and click `Open Hollis`.
 
-The first screen: each stream of light is one task. It stops at the ball for your two questions, and goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
+The first screen: each stream of light is one task. By default, it stops at the ball for your two questions. The block `ask_person` can let machine checks answer them. The stream goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
 
 Stopped tasks stay on this screen for 24 hours after they stop, with no maximum count. Active tasks get the streams first. The newest stopped tasks get the free streams, three at the maximum. The others are in a small list, and a click on a row opens the task.
 
