@@ -312,7 +312,7 @@ def read_sheet():
                 continue
             skipping = False
         if text and not text.startswith("#") and indent <= 2:
-            found = re.match(r"  ([A-Za-z0-9_]+):", line)
+            found = re.match(r"  ([A-Za-z0-9_]+):\s*$", line)
             step = found.group(1) if found else None
             sheet.append(line)
             if step == "look_at_tests":

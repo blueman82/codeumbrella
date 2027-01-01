@@ -486,7 +486,7 @@ The update prints one line for each file that it changed. `Updated` means that y
 
 The sheet `graph.yaml` merges key by key, so one clash does not replace the full file. A clash means that you and the new default changed the same key. For a setting, your value wins.
 
-The settings for the workers are `provider`, `model`, `effort` and `again_model`. The limits are `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. The other settings are `enabled` of `global_override`, `checks`, `macos_checks_let_worker_code_read_tokens` and `ste`.
+The settings for the workers are `provider`, `model`, `effort` and `again_model`. The limits are `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. The other settings are `enabled` of `global_override`, the two keys of `ask_person`, `checks`, `macos_checks_let_worker_code_read_tokens` and `ste`.
 
 For each other key, the new default wins. A key that the new default removed goes away. A step that only you added stays. `no_start` and `no_wait` get the names of the new default and the names that you added.
 
