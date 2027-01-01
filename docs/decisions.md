@@ -795,7 +795,7 @@ Set by: the person, 9 December 2026
 - Each other control character and each bidi character shows as one space.
 - The cause: the `security` checker gave a note that the line `Note:` printed with no filter.
 
-Rule: docs/rules/safety.md, part The inspector: "`status` removes each terminal code from the lines `Note:` and `Cause:`"
+Rule: docs/rules/safety.md, part The inspector: "`status` removes each terminal code from the lines `Note:`, `About the task:` and `Cause:`"
 
 ## D95. A shell command of 20 minutes, with no background
 
@@ -4102,3 +4102,42 @@ These sentences of D200 are not correct after this change:
 
 - "The exporter reads the tools of the computer and the `trace` files."
 - "A test run is one Bash command that starts with the mark `: test_command; `, as for the supervisor."
+
+## D224. `status` takes only a run id, and shows each task point on its own line
+
+Date: 1 January 2027.
+
+The causes:
+
+- `status` used the run id as a path. So it could remove `command.lock` of a dead run in a different folder.
+- The error for a bad paper file gave the direction characters of its name to the terminal.
+- `status` showed two lines `About the task:` of a question as one line.
+
+The compared solutions for the run id:
+
+- `status` uses `run_folder`, as `answer`, `resume` and `stop` do. This one is selected. `status --wait` uses the same code.
+- A new check in `status`. It is not selected, because it is a second copy of the same rule.
+
+The compared solutions for the characters:
+
+- One function in `src/engine.rs` that `shown` and `hide` use. This one is selected, because it is the smaller change.
+- All of `hide` moves into `src/engine.rs`. It is not selected.
+
+The compared solutions for the task lines:
+
+- The lines leave the text of `Note:` and come after it. Each one has its own limit of 300 characters. This one is selected.
+- The lines stay in the text of `Note:` and its limit. It is not selected, because the limit cuts the last lines away.
+
+Only a line that starts with the words counts. The note of a stopped run shows as before.
+
+The known limit: the count of the task lines has no maximum.
+
+This change ends or changes these sentences:
+
+- D94: "Each other control character and each bidi character shows as one space." A task line has its own line, and `shown` also follows this rule.
+- D204: "Long lines about the task can cut the result of the attack." The task lines use none of the limit of the result.
+- `AGENTS.md`: "The command prints one short line for each step and a note of 300 characters maximum." A question can also have task lines.
+- `AGENTS.md`: "`Cause:` comes right after `Note:`." The task lines can come between them.
+- `docs/rules/safety.md`: "`status` removes each terminal code from the lines `Note:` and `Cause:`." It also does this for the task lines.
+
+Rule: `AGENTS.md`, part "Output for a chat", and `docs/rules/safety.md`.
