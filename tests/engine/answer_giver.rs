@@ -16,6 +16,7 @@ use codeumbrella::log;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::os::unix::fs::symlink;
 use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -219,6 +220,13 @@ struct Checks {
     path: &'static str,
     /// The name of that file before the change, if the change moves it.
     moved: Option<&'static str>,
+    /// The files of the default branch, with their text.
+    files: Vec<(&'static str, &'static [u8])>,
+    /// The links of the default branch, with their target.
+    links: Vec<(&'static str, &'static str)>,
+    /// The path of a submodule, with its commit before and after the change.
+    /// One digit is for the full commit. An empty text is for no submodule.
+    module: Option<(&'static str, [&'static str; 2])>,
 }
 
 impl Checks {
@@ -241,6 +249,9 @@ impl Checks {
             bad: None,
             path: "src/a.rs",
             moved: None,
+            files: Vec::new(),
+            links: Vec::new(),
+            module: None,
         }
     }
 
@@ -300,14 +311,26 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-/// Makes a commit with a new file in the clean copy. Gives the commit.
-fn commit(clean: &Path, path: &str) -> String {
-    let file = clean.join(path);
+/// Makes a commit with a new file in the folder `made`. Gives the commit.
+fn commit(made: &Path, path: &str) -> String {
+    let file = made.join(path);
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, "x").unwrap();
-    git(clean, &["add", "--force", "."]);
-    git(clean, &["commit", "--quiet", "-m", "a file"]);
-    git(clean, &["rev-parse", "HEAD"])
+    git(made, &["add", "--force", "."]);
+    git(made, &["commit", "--quiet", "-m", "a file"]);
+    git(made, &["rev-parse", "HEAD"])
+}
+
+/// Puts the submodule `path` at this commit into the index, or removes it.
+/// Its folder stays empty, as with no checkout of the submodule.
+fn set_module(made: &Path, path: &str, digit: &str) {
+    fs::create_dir_all(made.join(path)).unwrap();
+    if digit.is_empty() {
+        git(made, &["update-index", "--force-remove", path]);
+    } else {
+        let entry = format!("160000,{},{path}", digit.repeat(40));
+        git(made, &["update-index", "--add", "--cacheinfo", &entry]);
+    }
 }
 
 /// Writes the record of the GitHub checks. `missing` names the missing checks.
@@ -324,27 +347,52 @@ fn logged(dir: &Path, step: &str, ok: bool, summary: &str) {
     fs::write(dir.join("log.jsonl"), format!("{line}\n")).unwrap();
 }
 
-/// Starts a run. Its clean copy, its commit and its records are good.
+/// Starts a run. Its clean copy, its commit and its records are good. As in
+/// the sheet, the clean copy has no checkout: no file, no index and no commit
+/// at `HEAD`. So the folder `made` makes the commits.
 fn start(checks: &Checks) -> (Run, common::TempDir) {
     let top = common::temp_folder("machine-answer");
     let place = top.join("run-1");
     let run = Run::start(place, "a task", &checks.graph()).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
-    let clean = run.dir.join("clean");
-    fs::create_dir_all(&clean).unwrap();
-    git(&clean, &["init", "--quiet", "--initial-branch=master"]);
-    commit(&clean, "first");
+    let made = top.join("made");
+    fs::create_dir_all(&made).unwrap();
+    let branch = "--initial-branch=codeumbrella/run-1";
+    git(&made, &["init", "--quiet", branch]);
+    let path_of = |name: &str| {
+        let path = made.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        path
+    };
+    for (name, text) in &checks.files {
+        fs::write(path_of(name), text).unwrap();
+    }
+    for (name, target) in &checks.links {
+        symlink(target, path_of(name)).unwrap();
+    }
+    if let Some((path, [before, _])) = checks.module {
+        set_module(&made, path, before);
+    }
+    commit(&made, "first");
     if let Some(name) = checks.moved {
-        commit(&clean, name);
+        commit(&made, name);
     }
     let (head, main) = ("refs/remotes/origin/HEAD", "refs/remotes/origin/master");
-    git(&clean, &["update-ref", main, "HEAD"]);
-    git(&clean, &["symbolic-ref", head, main]);
+    git(&made, &["update-ref", main, "HEAD"]);
+    git(&made, &["symbolic-ref", head, main]);
     // The new file has the same text, so `git` can see a rename.
     if let Some(name) = checks.moved {
-        git(&clean, &["rm", "--quiet", name]);
+        git(&made, &["rm", "--quiet", name]);
     }
-    let sha = commit(&clean, checks.path);
+    if let Some((path, [_, after])) = checks.module {
+        set_module(&made, path, after);
+    }
+    let sha = commit(&made, checks.path);
+    git(&made, &["symbolic-ref", "HEAD", "refs/heads/master"]);
+    fs::remove_file(made.join(".git/index")).unwrap();
+    let clean = run.dir.join("clean");
+    fs::create_dir_all(&clean).unwrap();
+    fs::rename(made.join(".git"), clean.join(".git")).unwrap();
     fs::write(run.dir.join("sha"), &sha).unwrap();
     for name in ["pushed", "tested"] {
         fs::write(run.dir.join(name), format!("{sha}\n")).unwrap();
@@ -398,6 +446,18 @@ fn asks_about_the_pr(checks: &Checks, what: &str, change: impl Fn(&Path, &str)) 
     run.answer(true, "").unwrap();
     go(&mut run, checks);
     asks(&run, APPROVAL, what);
+}
+
+/// The machine checks answer the tests question. The PR question comes, and
+/// its note has `cause`. `change` changes the run folder before that.
+#[track_caller]
+fn asks_with(checks: &Checks, cause: &str, change: impl Fn(&Path)) {
+    let (mut run, _top) = start(checks);
+    change(&run.dir);
+    go(&mut run, checks);
+    asks(&run, APPROVAL, cause);
+    let note = &run.state.note;
+    assert!(note.contains(cause), "{cause}: {note}");
 }
 
 /// The person answers the tests question. The machine checks can answer the
@@ -864,9 +924,9 @@ fn a_record_that_is_missing_bad_or_of_a_different_commit_asks_about_the_pr() {
     asks_about_the_pr(&pr_only(), "no clean copy", |dir, _| {
         fs::remove_dir_all(dir.join("clean")).unwrap();
     });
-    asks_about_the_pr(&pr_only(), "no changed path", |dir, _| {
+    asks_about_the_pr(&pr_only(), "no changed path", |dir, sha| {
         let main = "refs/remotes/origin/master";
-        git(&dir.join("clean"), &["update-ref", main, "HEAD"]);
+        git(&dir.join("clean"), &["update-ref", main, sha]);
     });
 }
 
@@ -950,6 +1010,7 @@ fn a_change_of_a_locked_or_a_rules_file_asks_about_the_pr() {
         ".codeumbrella/a",
         "AGENTS.md",
         "src/CLAUDE.md",
+        "src/AGENTS.override.md",
         "docs/rules/a.md",
         "roles/a.md",
         "graph.example.yaml",
@@ -978,6 +1039,182 @@ fn a_move_out_of_a_locked_or_a_rules_folder_asks_about_the_pr() {
         checks.path = "src/b.md";
         checks.moved = Some(name);
         asks_about_the_pr(&checks, name, no_change);
+    }
+}
+
+/// The text of a rules file. Its first byte is not UTF-8. The characters round
+/// the name `testing.md` make no difference.
+const RULES: &[u8] = b"\xff Read MyTesting.md2, `CHANGELOG.md` and
+`docs/decisions.md`. The code is in `src/a.rs`.";
+
+/// A rules file that names no page. `git` lists it before the other one, so a
+/// test shows that the supervisor reads more than the first file.
+const FIRST_RULES: (&str, &[u8]) = ("A/AGENTS.md", b"Read no page.");
+
+/// A direct link with no file at its target. `git` lists it before the other
+/// links, so a test shows that the supervisor reads more than the first link.
+const FIRST_LINK: (&str, &str) = (".claude/0", "../none");
+
+/// A change of the target changes what the guarded path has. `git` can put the
+/// name of the first link in quotation marks. In the last row, the rules file
+/// names the link.
+#[test]
+fn a_change_of_the_target_of_a_guarded_link_asks_about_the_pr() {
+    for (path, link, target) in [
+        ("docs/a.md", ".claude/\u{fc}.md", "../docs/a.md"),
+        ("tools/b/c.md", ".claude/b", "../Tools/b"),
+        ("CHANGELOG.md", "docs/rules/c.md", "../../CHANGELOG.md"),
+        ("pages/a.md", "docs/testing.md", "../pages/a.md"),
+    ] {
+        let mut checks = Checks::new(false, false);
+        checks.files = vec![FIRST_RULES, ("AGENTS.md", RULES)];
+        checks.links = vec![FIRST_LINK, (link, target)];
+        checks.path = path;
+        asks_with(&checks, path, |_| {});
+    }
+}
+
+/// Each row has the target of the guarded link, and the path of a second link.
+/// A link before `..` counts too, because `..` then starts at its target.
+#[test]
+fn each_other_link_at_a_guarded_path_asks_about_the_pr() {
+    for (target, second) in [
+        ("/etc/hosts", "b"),
+        ("../../a.md", "b"),
+        ("../b", "b"),
+        ("../B/a.rs", "b"),
+        ("../b/../c.md", "b"),
+        ("../tools", "tools/b"),
+    ] {
+        let mut checks = Checks::new(false, false);
+        checks.links = vec![FIRST_LINK, (".claude/a", target), (second, "src")];
+        asks_with(&checks, ".claude/a", |_| {});
+    }
+}
+
+/// The last row moves the page, so the pushed commit does not have it.
+#[test]
+fn a_change_of_a_page_that_a_rules_file_names_asks_about_the_pr() {
+    for (rules, path, moved) in [
+        ("AGENTS.md", "docs/testing.MD", None),
+        ("src/Claude.md", "sub/CHANGELOG.md", None),
+        ("src/AGENTS.override.md", "b.rs", Some("docs/testing.md")),
+    ] {
+        let mut checks = Checks::new(false, false);
+        checks.files = vec![FIRST_RULES, (rules, RULES)];
+        checks.path = path;
+        checks.moved = moved;
+        asks_with(&checks, moved.unwrap_or(path), |_| {});
+    }
+}
+
+/// This test is good before the work too. It is a guard of today. The links
+/// and the submodule do not change.
+#[test]
+fn a_change_of_each_other_path_asks_nobody() {
+    for path in [
+        "docs/ab.md",
+        "pages/notes.md",
+        "CHANGELOG.md",
+        "docs/decisions.md",
+        "src/a.rs",
+    ] {
+        let mut checks = Checks::new(false, false);
+        checks.files = vec![("AGENTS.md", RULES)];
+        checks.links = vec![(".claude/a", "../docs/a"), ("b", "/etc/hosts")];
+        checks.module = Some(("libs/a", ["1", "1"]));
+        checks.path = path;
+        let (mut run, _top) = start(&checks);
+        go(&mut run, &checks);
+        done(&run);
+    }
+}
+
+/// The object of the file is gone, and `git` can list the changed paths.
+#[test]
+fn a_link_or_a_rules_file_that_git_cannot_read_asks_about_the_pr() {
+    for name in ["AGENTS.md", ".claude/a"] {
+        let mut checks = Checks::new(false, false);
+        checks.files = vec![("AGENTS.md", RULES)];
+        checks.links = vec![(".claude/a", "../docs/a")];
+        asks_with(&checks, name, |dir| {
+            let clean = dir.join("clean");
+            let sha = fs::read_to_string(dir.join("sha")).unwrap();
+            let id = git(&clean, &["rev-parse", &format!("{sha}:{name}")]);
+            let (folder, file) = id.split_at(2);
+            let objects = clean.join(".git/objects");
+            fs::remove_file(objects.join(folder).join(file)).unwrap();
+        });
+    }
+}
+
+/// The line `ignore` tells `git diff` to hide a change of the submodule.
+const MODULES: &[u8] = b"[submodule \"b\"]
+\tpath = roles/b
+\turl = ./b
+\tignore = all
+";
+
+/// The change shows only the commit of a submodule, not its files. So nobody
+/// can see if a rules file in it changed.
+#[test]
+fn each_changed_submodule_asks_about_the_pr() {
+    for ids in [["", "1"], ["1", "2"], ["1", ""]] {
+        let mut checks = Checks::new(false, false);
+        checks.module = Some(("libs/a", ids));
+        asks_with(&checks, "libs/a", |_| {});
+    }
+}
+
+/// This test shows if `.gitmodules` can hide a guarded path. It is good before
+/// the work too, because `git` reads no such file with no checkout.
+#[test]
+fn a_gitmodules_file_hides_no_guarded_path() {
+    let mut checks = Checks::new(false, false);
+    checks.files = vec![(".gitmodules", MODULES)];
+    checks.module = Some(("roles/b", ["", "1"]));
+    asks_with(&checks, "roles/b", |_| {});
+}
+
+/// The clean copy includes the config of the project, which can have this
+/// setting of `git diff`.
+#[test]
+fn a_git_setting_hides_no_changed_submodule() {
+    let mut checks = Checks::new(false, false);
+    checks.module = Some(("libs/a", ["", "1"]));
+    asks_with(&checks, "libs/a", |dir| {
+        let setting = ["config", "diff.ignoreSubmodules", "all"];
+        git(&dir.join("clean"), &setting);
+    });
+}
+
+/// The line of `ste_check` for a text that the words checker did not check.
+const NOT_CHECKED: &str = "not checked: checker_unavailable (paper pr: body.md)";
+
+/// Each row has two results of `ste_check`, because a repair makes that step
+/// run again. Only the last result counts, and only the start of a line.
+#[test]
+fn a_text_that_the_words_check_did_not_check_asks_about_the_pr() {
+    let spaced = format!("STE note: paper lessons\n  {NOT_CHECKED}");
+    let inner = "STE note: the text is not checked: a word";
+    for (texts, good) in [
+        (["", NOT_CHECKED], false),
+        (["", spaced.as_str()], false),
+        ([NOT_CHECKED, inner], true),
+    ] {
+        let checks = Checks::new(false, false);
+        let (mut run, _top) = start(&checks);
+        let line = |text: &str| json!({"step": "ste_check", "ok": true, "summary": text});
+        let log = texts.map(|t| format!("{}\n", line(t))).concat();
+        fs::write(run.dir.join("log.jsonl"), log).unwrap();
+        go(&mut run, &checks);
+        if good {
+            done(&run);
+            continue;
+        }
+        asks(&run, APPROVAL, NOT_CHECKED);
+        let note = &run.state.note;
+        assert!(note.contains(NOT_CHECKED), "{note}");
     }
 }
 
