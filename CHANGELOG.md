@@ -6,7 +6,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-## [0.36.0] - 2027-01-01
+## [0.37.0] - 2027-01-01
 
 ### Added
 
@@ -1988,7 +1988,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.36.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.37.0...master
+
+[0.37.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.37.0
 
 [0.36.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.36.0
 
