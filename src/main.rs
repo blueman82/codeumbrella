@@ -1394,7 +1394,7 @@ fn stop_keeps(dir: &Path) -> bool {
     // The same look for a PR as in `requeue`.
     let pull = || {
         let log = fs::read(dir.join("log.jsonl"));
-        log.map_or(true, |log| String::from_utf8_lossy(&log).contains("/pull/"))
+        log.map_or(true, |log| names_pull(&log))
     };
     !is_dir
         || run.state.is_goal
@@ -1550,10 +1550,23 @@ fn refused_work(note: &str) -> bool {
     note.contains("Start the task again in a new run.\nThe command")
 }
 
+/// Tells if the text of `log.jsonl` has a PR link.
+fn names_pull(log: &[u8]) -> bool {
+    String::from_utf8_lossy(log).contains("/pull/")
+}
+
 /// Tells if the run has a PR link in its log and a record of its push.
-fn has_pr(dir: &Path) -> bool {
-    let log = fs::read(dir.join("log.jsonl")).unwrap_or_default();
-    has_entry(dir, "pushed") && String::from_utf8_lossy(&log).contains("/pull/")
+///
+/// # Errors
+/// Gives an error if the run has that record and the command cannot read the
+/// log.
+fn has_pr(dir: &Path) -> Result<bool> {
+    if !has_entry(dir, "pushed") {
+        return Ok(false);
+    }
+    Ok(names_pull(
+        &bytes(&dir.join("log.jsonl"))?.unwrap_or_default(),
+    ))
 }
 
 /// How to start the task of a run that cannot continue. `stays` tells that a
@@ -1563,8 +1576,18 @@ fn start_over(dir: &Path, stays: bool) -> String {
     let from_queue = |l: &Value| l["event"] == "started" && l["queue_file"].is_string();
     let id = run_id(dir);
     if !lines.iter().any(from_queue) || since_stop(&lines, "requeued") {
-        "The text of its task is in the field 'task' of state.json.".to_owned()
-    } else if has_pr(dir) && !has_entry(dir, "merged") {
+        return "The text of its task is in the field 'task' of state.json.".to_owned();
+    }
+    let pr = match has_pr(dir) {
+        Ok(pr) => pr && !has_entry(dir, "merged"),
+        Err(e) => {
+            let cause = hide(&format!("{e:#}"));
+            return format!(
+                "The command cannot tell if the run has a PR: {cause}. Correct that, then: codeumbrella status {id}"
+            );
+        }
+    };
+    if pr {
         format!(
             "Look at the PR on GitHub. If it merged, its task is complete. If it did not merge, close it. Then: codeumbrella requeue {id} --not-merged"
         )
@@ -1713,7 +1736,7 @@ fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()>
     );
     if has("pushed") && !not_merged {
         let log = bytes(&dir.join("log.jsonl"))?.unwrap_or_default();
-        if String::from_utf8_lossy(&log).contains("/pull/") {
+        if names_pull(&log) {
             let merged = match cleaned(&run)? {
                 Some(_) => "its task is complete".to_owned(),
                 None => format!("run `codeumbrella resume {id}`"),
@@ -2577,7 +2600,8 @@ fn lost_task(task: &Task) -> Option<Vec<String>> {
 /// help.
 fn goal_note(goal: &Run) -> Result<String> {
     let (note, again) = (&goal.state.note, start_again(goal));
-    if cleaned(goal)?.is_some() {
+    // With events that are not readable, `resume` gives the error.
+    if cleaned(goal).ok().flatten().is_some() {
         return Ok(note.replace(&again, ""));
     }
     let runs = goal.dir.parent().context("the run has no runs folder")?;
@@ -2602,7 +2626,7 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     let runs = run.dir.parent().context("the run has no runs folder")?;
     let goal = run_id(&run.dir);
     let (mut lines, mut done) = (Vec::new(), 0);
-    let (again, lost) = (start_again(run), cleaned(run)?.is_some());
+    let (again, lost) = (start_again(run), cleaned(run).ok().flatten().is_some());
     let resume = if lost {
         String::new()
     } else {
@@ -3058,13 +3082,19 @@ fn run_of_task(runs: &Path, name: &str) -> Result<Option<PathBuf>> {
 /// that task.
 fn held_by_goal(runs: &Path, file: &Path) -> Result<Option<String>> {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let has = |dir: &PathBuf| {
-        Run::open(dir.clone()).is_ok_and(|r| r.state.goal_tasks.contains_key(name.as_ref()))
-    };
-    let goal = sorted(runs)?.into_iter().find(has);
-    Ok(goal.map(|dir| {
-        let id = run_id(&dir);
-        format!("the goal {id} starts this task. To do it alone, give its file a new name.")
+    let goal = sorted(runs)?.into_iter().find_map(|dir| {
+        let run = Run::open(dir).ok()?;
+        let has = run.state.goal_tasks.contains_key(name.as_ref());
+        has.then_some(run)
+    });
+    Ok(goal.map(|goal| {
+        let id = run_id(&goal.dir);
+        let does = if cleaned(&goal).ok().flatten().is_some() {
+            "has this task and cannot continue"
+        } else {
+            "starts this task"
+        };
+        format!("the goal {id} {does}. To do it alone, give its file a new name.")
     }))
 }
 
@@ -4199,7 +4229,8 @@ fn cause_of(
         _ => None,
     };
     // Why `resume` of the goal gives an error at this time.
-    let blocked = if cleaned(goal)?.is_some() {
+    let lost_goal = cleaned(goal).ok().flatten().is_some();
+    let blocked = if lost_goal {
         Some("the goal cannot continue.")
     } else if works(goal) {
         Some("this task can start again after the goal stops. The goal works on its other tasks.")
@@ -4250,6 +4281,10 @@ fn cause_of(
             "look at the queue with `codeumbrella queue`.".to_owned(),
         ),
         _ if !open.is_empty() => (None, format!("this task waits for {}.", open.join(" and "))),
+        _ if conducted && lost_goal => (
+            None,
+            "the goal cannot continue. To do this task alone, give its file a new name.".to_owned(),
+        ),
         _ if conducted => (None, "the goal starts this task.".to_owned()),
         _ => (None, "this task can start.".to_owned()),
     };
@@ -4333,7 +4368,7 @@ fn task_parts(
 fn goal_step(goal: &Run, yours: &mut Vec<String>) -> Result<()> {
     let id = run_id(&goal.dir);
     let at = goal.state.at.as_deref().unwrap_or_default();
-    match (goal.state.status, cleaned(goal)?) {
+    match (goal.state.status, cleaned(goal).ok().flatten()) {
         (Status::Waiting, _) => {
             *yours = vec![format!("the goal waits. Run {}.", answers(&id, at))];
         }

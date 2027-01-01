@@ -2331,3 +2331,53 @@ fn clean_follows_no_link_at_the_path_of_the_rules() {
     has_rules(&run, false, &said);
     assert!(other.join("file").is_file(), "the target is gone: {said}");
 }
+
+/// A goal that `clean` closed starts no task. The hold of its task stays.
+#[test]
+fn a_cleaned_goal_does_not_say_that_it_starts_its_tasks() {
+    let dir = project();
+    let (goal, name) = goal_with_page(&dir, PROBLEM);
+    let queue = dir.join(".codeumbrella/queue");
+    fs::create_dir_all(&queue).unwrap();
+    fs::write(queue.join(&name), "Do a\n").unwrap();
+    good(&dir, &["clean", GOAL]);
+    let said = good(&dir, &["queue"]);
+    in_sequence(&said, &["Held:", GOAL, "cannot continue", "a new name"]);
+    lacks(&said, "starts this task");
+    fs::remove_dir_all(dir.join(".codeumbrella/runs").join(ID)).unwrap();
+    good(&dir, &["status", GOAL]);
+    let text = fs::read_to_string(goal.join("plan.md")).expect("read the page");
+    in_sequence(&text, &["Next: the goal cannot continue.", "a new name"]);
+    lacks(&text, "the goal starts this task.");
+}
+
+#[test]
+fn status_of_a_goal_with_events_that_are_not_readable_offers_resume() {
+    let dir = project();
+    let goal = stopped_goal(&dir);
+    set_mode(&goal.join("events.jsonl"), 0o000);
+    let said = good(&dir, &["status", GOAL]);
+    set_mode(&goal.join("events.jsonl"), 0o600);
+    in_sequence(&said, &["Status:   Stopped\n", OFFER, RULE]);
+}
+
+#[test]
+fn status_names_a_log_that_is_not_readable() {
+    let dir = project();
+    let run = stopped(&dir, PROBLEM);
+    from_queue(&run);
+    with_pull_request(&run);
+    good(&dir, &["clean", ID]);
+    set_mode(&run.join("log.jsonl"), 0o000);
+    let said = good(&dir, &["status", ID]);
+    set_mode(&run.join("log.jsonl"), 0o600);
+    in_sequence(
+        &said,
+        &[
+            "cannot tell if the run has a PR",
+            "cannot read",
+            "log.jsonl",
+        ],
+    );
+    lacks(&said, "codeumbrella requeue");
+}

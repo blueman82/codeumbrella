@@ -142,6 +142,8 @@ This task is held until `01-clean-up.txt` is done with its merge. `codeumbrella 
 - Your project folder does not have the merge commit. Run `git pull`.
 - The command cannot do the check. The line `Held:` then shows the error.
 
+A task of a goal is also held, and `Held:` names the goal. The goal starts it, or the goal cannot continue. To do it alone, give its file a new name.
+
 A new task needs a new file name. The check uses the newest run that had that name, so a name that you use again can free a task by error. `codeumbrella queue` and `run --next` show the run that freed a task.
 
 To free a task, correct the cause. If it can start without the earlier task, remove the line `Needs:` from its file. The command does the check again at each `run --next`, so a new change counts.
@@ -225,7 +227,7 @@ Before `clean` removes the copies of a stopped run, it names the run, its cause 
 
 After `clean`, a run cannot continue, also a goal. `resume` refuses it. A merged run can continue. `resume` also refuses a run that you stopped, if its folder `work` is gone.
 
-If a folder stays after `clean` or `stop`, `status` names `codeumbrella clean <run-id>`. That command names the folder and the cause. A task run of a goal with no folders cannot continue with `resume`. Use `codeumbrella requeue` for it, and then `resume` of the goal.
+If a folder stays, `clean` and `stop` name it in a line `Not cleaned:`. For a stopped run that cannot continue, `status` then names `codeumbrella clean <run-id>`. A task run of a goal with no folders cannot continue with `resume`. Use `codeumbrella requeue` for it, and then `resume` of the goal.
 
 ## Before a run
 

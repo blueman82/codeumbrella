@@ -9,13 +9,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
-- `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files.
+- `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files. A stopped run that merged keeps them.
 - `codeumbrella stop` keeps the folders of a run that opens its PR at that time.
 
 ### Fixed
 
 - After a removal that failed, `status` and `requeue` name a next step that works.
-- `status` of a run or a goal after `clean` no longer offers `resume`.
+- `status` of a run or a goal after `clean` no longer offers `resume`. A run that merged keeps that offer.
+- After `clean` of a goal, `queue`, `run --next` and the page `plan.md` no longer say that it starts its tasks.
 - A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
 
 ## [0.33.0] - 2027-01-01
