@@ -83,8 +83,8 @@ If a run stops because a package is not on the computer, install that package. T
 
 | The person gives you | You run |
 |---|---|
-| A task | `codeumbrella run "<task>"` |
-| A goal, a large task to divide | `codeumbrella goal "<goal>"`, with a line `Test command: <command>` in the goal. Start it as `run`. |
+| A task | `codeumbrella run '<task>'` |
+| A goal, a large task to divide | `codeumbrella goal '<goal>'`, with a line `Test command: <command>` in the goal. Start it as `run`. |
 | A task, while a run of the project is `Running` or `Waiting` | Add the task to the queue, as "Add a task to the queue" tells. Add a line `Files: a, b` if you know the files. If the task needs an earlier queue task, add a line `Needs: <name>`, with the name that `add` printed for that task. Tell the person the ids of the active runs first. Then run `codeumbrella run --next`, but not with the line `auto_start`, because the factory starts the task. |
 | The next task of the queue | `codeumbrella run --next`. It picks the first task that is not held. |
 | No task | `codeumbrella status` |
@@ -94,7 +94,7 @@ A task or a goal can be for a weaker hold or automatic yes. Its text then has th
 A `run`, `answer` or `resume` command can outlast a chat shell. So start each of these commands so that it continues after the shell ends and after a time limit. Send the output to a file.
 
 ```sh
-nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh run "<task>" > .codeumbrella/out-<time>.txt 2>&1 &
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh run '<task>' > .codeumbrella/out-<time>.txt 2>&1 &
 ```
 
 The output file then gets a last line `exit <code> <UTC time>`.
@@ -110,8 +110,10 @@ nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' s
 
 Then run `codeumbrella status --wait <run id>`, not `status`. Run it again each 3 minutes if your shell has a time limit. Read the output file after that.
 
-The words after `sh` go to `codeumbrella` as `"$@"`. Thus a quote in the task text cannot break the command.
+The words after `sh` go to `codeumbrella` as `"$@"`.
 The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
+
+Put the text of a task or a goal in single quotes in the shell command. In that text, write each `'` as `'\''`.
 
 `codeumbrella --step-minutes <number> run|answer|resume` gives a long check more time. It is the maximum number of minutes that a worker works with no new output, default 30. In total, a worker works 3 times this.
 

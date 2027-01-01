@@ -383,7 +383,7 @@ To turn the access on:
 
 To turn the access off, remove the entry. For a Codex role with a local network, put its `network` entry of before back.
 
-A role can have one path, and no internet host. With a bad entry, no worker starts, and the run stops. The note names the file, the bad value and the repair. If the service is off, the worker starts, and its summary starts with `Not complete:`.
+A role can have one path, and no internet host. With a bad entry, no worker starts, and the run stops. The note names the file, the bad value and the repair. If the service is off, the worker starts. Its summary starts with `Not complete:` only if the task or the spec tells it to do the check.
 
 Some services have no socket, only a local `TCP` address, such as `localhost:5432`. Claude and Codex have no setting for one such address. `allowLocalBinding` (Claude) and `allow_local_binding` (Codex) open each local address. The Claude roles with that setting have this access today, and the attacker is one of them. A Codex attacker does not have it.
 

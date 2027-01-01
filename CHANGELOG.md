@@ -8,6 +8,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
+- The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
+- The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.
+
+## [0.32.0] - 2027-01-01
+
+### Fixed
+
 - Hollis shows the cause of a refused press together with the hint to start it again. Install the factory and run `monitoring/hollis/switch on`.
 
 ### Changed
@@ -164,7 +172,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
+- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and the 500 newest test runs of workers. A test command in the background does not show.
 
 ## [0.20.1] - 2026-12-31
 
@@ -1902,7 +1910,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.31.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.0...master
+
+[0.32.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.0
 
 [0.31.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.31.2
 
