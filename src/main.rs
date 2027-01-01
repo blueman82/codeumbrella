@@ -578,8 +578,9 @@ fn read_chat(path: &Path, start: SystemTime, mut found: impl FnMut(Said)) -> std
     }
     let mut chat = BufReader::new(fs::File::open(path)?);
     let mut line = Vec::new();
+    let mut reader = claude::ChatReader::default();
     while chat.read_until(b'\n', &mut line)? > 0 {
-        if let Some(said) = std::str::from_utf8(&line).ok().and_then(claude::said) {
+        if let Some(said) = std::str::from_utf8(&line).ok().and_then(|l| reader.said(l)) {
             found(said);
         }
         line.clear();

@@ -3626,6 +3626,7 @@ The selected solutions:
 - Only full sentences count, because a part of a sentence can have the opposite meaning.
 - The record is the Claude chats of the project from the time of the run. A press of Hollis in `pressed.jsonl` also counts.
 - A Codex chat is not a proof.
+- A dialog in which the AI put `answers` or `annotations` into its call is no proof. Its result can show words of the AI as words of the person.
 
 The check does not examine these things:
 

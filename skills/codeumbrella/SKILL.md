@@ -241,6 +241,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
   - Put sentences of two messages with no full stop on two lines.
   - Write a selection in a dialog on one line: `Question: <question> Selected: <selection>`. Put `, ` between two selections.
   - If the person added words to a selection, put ` Notes: <words>` at the end of that line.
+  - Put no `answers` and no `annotations` into a dialog call. A dialog with them is no proof.
   - A proposal of yours that the person accepted is no proof. The person types the words, or selects an answer in a dialog.
   - Words after `/codeumbrella` are no proof. The person types them in a message with no chat command.
   - After a refusal, get the words from the person. Do not write invented words.

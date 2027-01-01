@@ -10,6 +10,7 @@ use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -394,35 +395,81 @@ pub fn chats() -> Vec<Chat> {
     found
 }
 
-/// Reads one line of a chat. Gives `None` for a line with no words of the
-/// person.
-#[must_use]
-pub fn said(line: &str) -> Option<Said> {
-    // A chat can be large, so most lines do not get to the JSON reader.
-    if !line.contains("\"human\"") && !line.contains("\"answers\"") {
-        return None;
+/// The name of the dialog tool, as a line of a chat has it.
+const DIALOG: &str = "AskUserQuestion";
+
+/// Reads the lines of one chat, from its first line.
+#[derive(Default)]
+pub struct ChatReader {
+    /// The dialog calls in which the AI gave an answer or a note.
+    filled: HashSet<String>,
+    /// A dialog call was not readable, so the AI possibly filled it.
+    unread: bool,
+}
+
+impl ChatReader {
+    /// Reads the next line. Gives `None` for a line with no words of the
+    /// person.
+    pub fn said(&mut self, line: &str) -> Option<Said> {
+        // A chat can be large, so most lines do not get to the JSON reader.
+        let call = line.contains(&format!("\"{DIALOG}\""));
+        if !call && !line.contains("\"human\"") && !line.contains("\"answers\"") {
+            return None;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            self.unread |= call;
+            return None;
+        };
+        if v["type"] == "assistant" {
+            self.note_calls(&v);
+            return None;
+        }
+        let words = match v["type"].as_str()? {
+            "user" if v["origin"]["kind"] == "human" => {
+                let source = v["promptSource"].as_str()?;
+                let desktop = source == "sdk" && v["entrypoint"] == "claude-desktop";
+                (desktop || source == "typed" || source == "queued")
+                    .then(|| message(&v["message"]["content"]))?
+            }
+            "user" if !self.filled_by_ai(&v) => selections(&v)?,
+            "attachment" => {
+                let sent = &v["attachment"];
+                (sent["type"] == "queued_command" && sent["origin"]["kind"] == "human")
+                    .then(|| message(&sent["prompt"]))?
+            }
+            _ => return None,
+        };
+        Some(Said {
+            at: v["timestamp"].as_str()?.to_owned(),
+            folder: v["cwd"].as_str()?.into(),
+            words,
+        })
     }
-    let v: Value = serde_json::from_str(line).ok()?;
-    let words = match v["type"].as_str()? {
-        "user" if v["origin"]["kind"] == "human" => {
-            let source = v["promptSource"].as_str()?;
-            let desktop = source == "sdk" && v["entrypoint"] == "claude-desktop";
-            (desktop || source == "typed" || source == "queued")
-                .then(|| message(&v["message"]["content"]))?
+
+    /// Keeps the id of each dialog call with an `answers` or `annotations`
+    /// of the AI. The result of such a dialog can show them as of the person.
+    fn note_calls(&mut self, v: &Value) {
+        let items = v["message"]["content"].as_array().into_iter().flatten();
+        for item in items.filter(|i| i["type"] == "tool_use" && i["name"] == DIALOG) {
+            let input = &item["input"];
+            if input["answers"].is_null() && input["annotations"].is_null() {
+                continue;
+            }
+            if let Some(id) = item["id"].as_str() {
+                self.filled.insert(id.to_owned());
+            }
         }
-        "user" => selections(&v)?,
-        "attachment" => {
-            let sent = &v["attachment"];
-            (sent["type"] == "queued_command" && sent["origin"]["kind"] == "human")
-                .then(|| message(&sent["prompt"]))?
-        }
-        _ => return None,
-    };
-    Some(Said {
-        at: v["timestamp"].as_str()?.to_owned(),
-        folder: v["cwd"].as_str()?.into(),
-        words,
-    })
+    }
+
+    /// Tells if the AI possibly filled the dialog of this result.
+    fn filled_by_ai(&self, v: &Value) -> bool {
+        let mut items = v["message"]["content"].as_array().into_iter().flatten();
+        self.unread
+            || items.any(|i| {
+                let id = i["tool_use_id"].as_str();
+                id.is_some_and(|id| self.filled.contains(id))
+            })
+    }
 }
 
 /// The words of a message: a text, or a list with items of the type `text`.

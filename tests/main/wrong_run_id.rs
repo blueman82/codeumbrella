@@ -196,3 +196,33 @@ fn with_many_closed_chats_the_error_names_the_first_and_the_count() {
     assert!(text.contains("; and 2 other paths. Next:"), "{text}");
     assert!(!text.contains("b/s.jsonl"), "{text}");
 }
+
+/// An AI can put an answer or a note into its dialog call, and the result can
+/// show it as words of the person. So such a dialog is no proof.
+#[test]
+fn a_dialog_that_the_ai_filled_is_no_proof() {
+    let (dir, id) = waiting();
+    let file = dir.join("home/.claude/projects/p/s.jsonl");
+    let result = json!({"message": {"content": [{"type": "tool_result", "tool_use_id": "t"}]}});
+    let write = |input: &str| {
+        write_dialog(&dir, "p/s.jsonl", &result);
+        let call = format!(
+            r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"t","name":"AskUserQuestion","input":{input}}}]}}}}"#
+        );
+        let line = fs::read_to_string(&file).expect("read a chat");
+        fs::write(&file, format!("{call}\n{line}")).expect("write a chat");
+    };
+    for input in [
+        r#"{"annotations":{"Good?":{"notes":"All."}}}"#,
+        r#"{"answers":{"Good?":"Yes"}}"#,
+        // No reader of JSON accepts half of a character.
+        r#"{"metadata":{"source":"\ud800"}}"#,
+    ] {
+        write(input);
+        let text = chat_cu(&dir, &["answer", &id, "ask", "yes", YES]);
+        assert!(text.contains("in no message"), "{input}: {text}");
+    }
+    write(r#"{"questions":[]}"#);
+    let text = chat_cu(&dir, &["answer", &id, "ask", "yes", YES]);
+    assert!(text.contains("Status:   Done"), "{text}");
+}
