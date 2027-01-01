@@ -383,7 +383,7 @@ To turn the access on:
 
 To turn the access off, remove the entry. For a Codex role with a local network, put its `network` entry of before back.
 
-A role can have one path, and no internet host. With a bad entry, no worker starts, and the run stops. The note names the file, the bad value and the repair. If the service is off, the worker starts, and its summary starts with `Not complete:`.
+A role can have one path, and no internet host. With a bad entry, no worker starts, and the run stops. The note names the file, the bad value and the repair. If the service is off, the worker starts. Its summary starts with `Not complete:` only if the task or the spec tells it to do the check.
 
 Some services have no socket, only a local `TCP` address, such as `localhost:5432`. Claude and Codex have no setting for one such address. `allowLocalBinding` (Claude) and `allow_local_binding` (Codex) open each local address. The Claude roles with that setting have this access today, and the attacker is one of them. A Codex attacker does not have it.
 
@@ -460,7 +460,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a chat, tell the chat your answer.
    - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
    - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`. The start of the text also gives the name in the log, for example `A chat` after `The chat gave this yes`.
-   - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer.
+   - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer. A message that proved one answer of a run is no proof for a different question of that run.
    - The text of a yes at `approval` gets to a worker only after a `conflict` with `main`. For a necessary correction there, say no.
    - The start of the text gives the name in the heading that the worker reads. An example is `The person gave this yes`.
 

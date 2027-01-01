@@ -75,6 +75,18 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A step that waits for the merge lock has no position. `wait_for_joined_checks` frees the position before `merge` gets the merge lock. So two runs cannot wait for each other with no end. (D193)
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
+- The sheet can have one top-level block `busy`. The default sheet has none. (D156)
+  - `max_load` is a number above 0. A step waits while the load of the last minute is above it. (D156)
+  - `max_wait_minutes` is a number above 0 and not above 1440. After this time, the step starts also with a high load, and one line tells it. (D156)
+  - `no_wait` is an optional list of steps that do not read the load. A name that is not a step is an error. (D156)
+  - `no_wait` does not change the wait for the position. (D156)
+  - Command steps, worker steps and the parts of a fan read the load. A person step, a step of the type `runs` and the inspector do not. (D156)
+  - Before a wait, the step starts after one bad read of the load. During a wait, it starts after three bad reads, one after the other. (D156)
+  - There are two waits. The first is for the load, and the second is for the position of `one_at_a_time`. (D156)
+  - A run does not hold the position while it waits for the load. After a wait for the position, the step reads the load again. With a high load, it gives the position back. (D156)
+  - `max_wait_minutes` counts all waits for the load of one start. The wait for the position has no maximum. (D156)
+  - The two waits do not count in the time of the step. (D156)
+  - The file `waits_for_position` in the run folder has one line for each step that waits. The line has the cause `load` or `position`. The events `waits` and `took_position` have the same cause in the field `why`. (D156)
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The good runs before and after it count together, and they must run the full part of the test command. A bad run of a target that exists stays bad. (D154, D158)
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command of Claude that stops at a time limit is no result. It is not a good run, and it is not a bad test. (D198)
   - A stop has the exit code 143, and the second line of its result starts with `Command timed out after `. The exit code 143 of Codex stays bad. (D198)

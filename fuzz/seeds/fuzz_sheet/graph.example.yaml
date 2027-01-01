@@ -2893,7 +2893,7 @@ steps:
   # In each try, the writer corrects the incorrect sentences of parts 1 to 5.
   # The change shows such a sentence as incorrect, or a report names it. A
   # sentence that the change only does not show stays. It is an open item of
-  # the checklist only if the log also does not show it.
+  # the checklist if it has no proof by rule 7 of `roles/writer.md`.
   # After a violation of STE, the writer can correct the title. It also
   # corrects a title with refused words.
   write_pr:

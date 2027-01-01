@@ -14,6 +14,24 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
+- The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
+- The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.
+
+## [0.32.0] - 2027-01-01
+
+### Fixed
+
+- Hollis shows the cause of a refused press together with the hint to start it again. Install the factory and run `monitoring/hollis/switch on`.
+
+### Changed
+
+- Breaking: a message that proved one answer is no proof for a different question of the run. Give the words again then.
+
+## [0.31.2] - 2027-01-01
+
+### Fixed
+
 - A worker cannot change an approved rule page with a link or with a page of a different name end. Run `codeumbrella init --update`. Then change your own role pages.
 - A task of a large piece of work names a missing trial branch as the cause. Run `codeumbrella init --update` for this step.
 
@@ -160,7 +178,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
+- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and the 500 newest test runs of workers. A test command in the background does not show.
 
 ## [0.20.1] - 2026-12-31
 
@@ -1901,6 +1919,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/d356bc5dbf481551296bba6f4225fde30df6285f...master
 
 [0.31.2]: https://github.com/blueman82/codeumbrella/commit/d356bc5dbf481551296bba6f4225fde30df6285f
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.0...master
+
+[0.32.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.0
+
+[0.31.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.31.2
 
 [0.31.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.31.1
 

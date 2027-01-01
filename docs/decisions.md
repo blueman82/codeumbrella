@@ -1945,6 +1945,7 @@ The decisions about the count:
 - An error in the commands of `history` uses a try, as before. So a broken command cannot make a circle with no end.
 - The commands write the file `history-<step>.jsonl` in the run folder. No worker can write there.
 - Only the six steps with a list of faults or a commit to compare have the line. All other steps keep their count.
+- For the line `history` of `build` and `fix_merge`, see D164.
 
 The decisions about the other parts:
 
@@ -2226,7 +2227,7 @@ The cause: on 27 December 2026, six runs stayed at their first test. The compute
 - A merge does not wait for the load, with the list `no_wait`. We refused a line in each step of the merge, because it changes steps of the sheet. A run that waits with `merge.lock` stops other runs after 2 hours.
 - The exporter keeps these waits in the new table `pauses`. We refused the table `waits`, because its numbers of the questions must stay correct.
 
-Rule: the comments of `graph.example.yaml`.
+Rule: the comments of `graph.example.yaml`, and `docs/rules/sheet.md`, the lines with the mark D156.
 
 ## D157. The step `recall` reads the task from the notebook
 
@@ -2810,9 +2811,10 @@ The cause: a worker could turn a check off, and the checks were then good. No ru
    - A chat, Hollis and the rule of a goal give none, because they are not the person.
    - A limit: the log names the person when a chat does not name itself.
 8. A paper test can have a mark, because the person sees the paper tests. The decisions of `spec.md` list it, and the attacker checks the list.
+   - A limit for a goal: the rule of the supervisor can answer the tests question. Then no person sees the paper tests at that question.
 9. The marks of this project from before stay. Only the person can add a permission to `AGENTS.md`.
 10. A mark for an expected error turns no check off. It gives an error when the error does not come.
-11. A very long line is a fault only with a limit for the count of lines. No task gave a number of characters, so the layout near the line decides.
+11. A very long line is a fault only with a limit for the count of lines. The task of this decision gives no number of characters, so the layout near the line decides.
 12. The rule for long lines is not for documents, because `AGENTS.md` tells a worker to merge lines there.
 13. The line `Package age:` is in the rules files. The workers read the approved copy, so a run cannot change it. A sheet line makes new supervisor code necessary.
 14. A line with no number means 14 days. With no line, no age rule applies, and this project gets no line.
@@ -3436,7 +3438,7 @@ This change ends or changes these sentences:
 - `graph.example.yaml` and its copy: "With no permission of the person, it gets no task."
 - `graph.example.yaml` and its copy: "It removes the file of a note only if the change shows the repair of its problem."
 
-Rule: `roles/learner.md`, rule 21. `roles/safety.md`, rule 9. `docs/rules/safety.md`, the lines with the mark D205.
+Rule: `roles/learner.md`, rule 21. `roles/safety.md`, rule 9. `docs/rules/safety.md`, the lines with the mark D205. `docs/rules/sheet.md`, the lines with the mark D205.
 
 ## D206. An update merges the sheet key by key
 
@@ -3911,3 +3913,75 @@ The commit graph: there is no fault, so the script does not change. `scripts/set
 The known limit: a signal that kills the shell of a command gives no exit status. The run then stops at `work_was_done`, and no builder starts. Before, it went to `do_work`. Such a kill tells nothing about the work of the builder, and `codeumbrella resume` starts the step again.
 
 Rule: `docs/rules/merge.md`, `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D219.
+
+## D219. A message of the person proves one question of a run
+
+Date: 1 January 2027.
+
+The cause: a chat message from an earlier question of the same run counted as a proof again. So an AI could use a permission of the person a second time. Hollis also showed only the restart hint of a refused press, with no cause.
+
+The compared solutions for a message, with the honest answers that each one refuses:
+
+- Only words from after the start of the question count. It refuses each honest word that the person gave before the question opened. It is not selected.
+- Only words from after the last answer count. It refuses words that the person gave before they answered the question before. An example is a permission for the PR that the person typed before the tests answer. It is not selected.
+- The run keeps a record of the messages that proved an answer. This one is selected. The refused answers are below.
+- The run keeps a record of the sentences. It refuses an honest sentence that the person types again for the next question. It also lets a second sentence of a used message count. It is not selected.
+
+The honest answers that the selected solution refuses:
+
+- One message or dialog has words for two questions. After one of them proved an answer, the other words are no proof.
+- The person typed the same words two times before the first answer. That answer uses the two messages.
+- A short answer such as `Yes.` uses each message with that sentence. A permission in such a message is then no proof.
+- Two messages with the same time in the chat, to the last digit, count as one message.
+- The same step can open its question again after a change of the papers or a join of code. A used message does not count for it.
+
+In each of these conditions, the person gives the words again.
+
+The known limits:
+
+- A message counts one time in each run. A different run of the same project can use it again.
+- An AI can use words that no answer used for a different question than the person had in mind.
+- A chat that is not readable at the first answer can hold the same words. That message gets no record.
+- A copy of a used message with a different time counts as a new message.
+- An answer from before the update has no record. So its message can count one more time.
+- A `resume` opens the question again with a new time. A message that proved an answer before it is then used.
+- An AI with no sandbox can change or remove `proved.jsonl`, a chat file or `pressed.jsonl`.
+
+The designs for the error in Hollis:
+
+- Hollis reads the full error, and shows each cause without its next step, and then the last paragraph. It is selected.
+- The hint goes into the first line of the error. Hollis shows 240 characters, so long words remove the hint. It is not selected.
+- Hollis shows the full error. Its next step is for an AI in a chat, and the person cannot use it. It is not selected.
+
+This change ends these sentences:
+
+- D212: "An earlier message of the same run also counts at a subsequent question."
+- D216: "A chat message from an earlier question of the same run counts, as D212 tells."
+
+Rule: `docs/rules/safety.md`, the line with the mark D219.
+
+## D220. The guides tell what the factory does today, and a tick needs a proof
+
+Date: 1 January 2027.
+
+The cause: checkers and an expert noted sentences in the guides and rules that were not complete or not correct. One of them let each line of the log prove a sentence of the PR text. So the summary of an earlier worker could give a tick for a claim that the diff does not show.
+
+The three designs for the proof:
+
+- The page of the writer names the log lines that are a proof. We use this one, because it is small, and a correct fact of the log keeps its tick.
+- Only the diff is a proof. We rejected it, because then a sentence about an answer or a result of a command step gets no tick.
+- A new command step compares the sentences. We rejected it, because no command can read the meaning of a sentence.
+
+The known limit: a correct sentence that only a worker tells stays an open item for the person. An `order` of Hollis then waits for the person.
+
+This change ends these sentences:
+
+- `docs/rules/versions.md`: "Its number must be the next free number."
+- `roles/writer.md`: "A sentence counts for the mark if the diff or the log shows it."
+- `roles/writer.md`: "The last item keeps `[ ]` for a sentence that the diff and the log do not show."
+- `roles/checker.md`: "With the list of parts from `test-cover`, it is no result."
+- `roles/checker.md`: "With no list, it is a bad exit code."
+- `skills/codeumbrella/SKILL.md`: "Thus a quote in the task text cannot break the command."
+- The comment of `write_pr` in `graph.example.yaml`: "It is an open item of the checklist only if the log also does not show it."
+
+Rule: `roles/writer.md`, rule 7. `roles/checker.md`, rule 16. `docs/rules/versions.md`, the line with the mark D220. `skills/codeumbrella/SKILL.md`. The comment of `write_pr` in `graph.example.yaml`.
