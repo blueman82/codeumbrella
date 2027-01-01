@@ -882,7 +882,7 @@ fn a_huge_count_of_a_worker_does_not_stop_the_step() {
         entry("check_attack", false, &checked),
         entry("fresh_attack", false, "Fresh attack: serious 2, small 0"),
     ];
-    let log: String = log.iter().map(|line| format!("{line}\n")).collect();
+    let log = log.join("\n") + "\n";
     for n in 0..30 {
         let run = dir.join(format!(".codeumbrella/runs/run-9{n}"));
         fs::create_dir_all(&run).unwrap();
