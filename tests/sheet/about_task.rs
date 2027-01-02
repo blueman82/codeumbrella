@@ -580,7 +580,7 @@ fn a_fresh_look_at_an_earlier_plan_does_not_show() {
 
 /// A text with a copy of the line with the numbers as its second line.
 fn copied() -> (String, String) {
-    let line = numbers(31, 0, 0);
+    let line = numbers([31, 0, 0, 0, 0, 0]);
     (format!("a fault\n{line}\nb"), line)
 }
 
@@ -646,7 +646,7 @@ fn fan(round: &str, risks: &str, tests: &str) -> String {
 /// The first line of a good attacker has no step name in front of it.
 #[test]
 fn a_line_about_the_task_of_one_of_two_attackers_gets_its_name() {
-    let line = numbers(31, 0, 0);
+    let line = numbers([31, 0, 0, 0, 0, 0]);
     let risks = format!("{line}\na");
     let tests = format!("{line}\n{line}");
     for round in ["_2", "_3"] {
@@ -771,14 +771,14 @@ fn only_the_line_of_the_factory_has_no_name() {
     let state = json!({"status": "Running"}).to_string();
     fs::write(place.join("state.json"), state).expect("state");
 
-    let line = numbers(31, 0, 0);
+    let line = numbers([31, 0, 0, 0, 0, 0]);
     let said = format!("{line}\n{line}");
     let log = entry(FIRST, true, "no fault") + &entry("fresh_attack", true, &said);
     let want = [
         "no fault".to_owned(),
         format!("fresh_attack (good): {line}"),
         format!("fresh_attack: {line}"),
-        numbers(30, 60, 90),
+        numbers(THIRTY),
     ];
     assert_eq!(result_in(&dir, &log, &[]), want.join("\n"));
 }
