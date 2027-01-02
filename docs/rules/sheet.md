@@ -187,7 +187,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - A first line `Not complete:` of one of these texts moves to the start of the full text. The line of `before_fresh_attack` does not show, and it is not the last step. (D236)
 - The step also reads the run folders. A run counts with status Done or Stopped and a log line of a check or `fresh_attack`. (D236)
 - The line gives the claimed faults: the sum of `serious` in the lines `Fresh attack:` of `fresh_attack`. It gives the runs with such a line. (D238)
-- It gives the claimed faults that are not correct, from `serious not correct` of `check_fresh_attack`. One check adds at the maximum the count of the `fresh_attack` before it. (D238)
+- It gives the claimed faults that are not correct, from `serious not correct` of `check_fresh_attack`. One check adds at the maximum the count of the `fresh_attack` before it. Without this end, a line continues to count its other counts. (D238)
 - It gives the examined problems: `confirmed`, `not correct` and `not known` of the four checks. It also gives `not correct` plus `changed weight`. (D238)
 - From 30 such runs, the last line of a good result starts with `About the task: `. It changes no result, and it starts no question. The run does not wait for a decision about the new steps. (D238)
 - With the file `.codeumbrella/plan-team.decided`, the line does not come. A run with a damaged `log.jsonl` or `state.json` does not count. The line then ends with `Not read: <n> runs.` (D236)

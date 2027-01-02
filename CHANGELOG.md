@@ -6,21 +6,21 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Added
-
-- Each plan gets a full team: a checker of each attack, and one new attacker that sees no earlier result. From the 30th ended run with these steps, the tests question shows the numbers of these steps. Run `./install.sh`. Then run `codeumbrella init --update` only with no active run, because a run after the attacks gets no automatic yes.
-
 ### Fixed
 
 - The line about the new steps of the plan tells claimed and incorrect faults apart. Run `./install.sh`, and then `codeumbrella init --update`.
 
 ## [0.45.0] - 2027-01-02
 
-### Fixed
+### Added
 
 - After each merge, the factory updates your default branch in the project folder. It does not do this on a different branch or with unsaved work, and the note then tells you. A follow-up task of a queue run waits for the merge. A task of a goal with the block `conductor` adds no such wait. Install the new command first, and then use `codeumbrella init --update`. With an earlier sheet, `git pull` stays necessary.
 
 ## [0.44.0] - 2027-01-02
+
+### Added
+
+- Each plan gets a full team: a checker of each attack, and one new attacker that sees no earlier result. From the 30th ended run with these steps, the tests question shows the numbers of these steps. Run `./install.sh`. Then run `codeumbrella init --update` only with no active run, because a run after the attacks gets no automatic yes.
 
 ## [0.43.0] - 2027-01-02
 
