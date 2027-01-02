@@ -865,7 +865,7 @@ fn the_claude_planner_keeps_its_wall_against_a_shell() {
     assert!(!allow.iter().any(bash), "{allow:?}");
 }
 
-// The two numbers of the new steps of the plan.
+// The numbers of the new steps of the plan.
 
 /// A worker writes its counts, so a count can be too large for the shell. Such
 /// a line adds nothing, and the step does not fail.
@@ -874,14 +874,16 @@ fn a_huge_count_of_a_worker_does_not_stop_the_step() {
     let dir = folder();
     let huge = "99999999999999999999";
     let found = format!("Fresh attack: serious {huge}, small 0");
-    let checked = format!(
-        "Attack check: confirmed 0, not correct {huge}, not known 0, changed weight {huge}"
-    );
-    let log = [
+    let mut log = vec![
         entry("fresh_attack", false, &found),
-        entry("check_attack", false, &checked),
         entry("fresh_attack", false, "Fresh attack: serious 2, small 0"),
     ];
+    // Each line has one count that is too large.
+    let line = "confirmed 1, not correct 2, not known 3, changed weight 4, serious not correct 5";
+    for digit in '1'..='5' {
+        let checked = format!("Attack check: {}", line.replace(digit, huge));
+        log.push(entry("check_fresh_attack", false, &checked));
+    }
     let log = log.join("\n") + "\n";
     for n in 0..30 {
         let run = dir.join(format!(".codeumbrella/runs/run-9{n}"));
@@ -899,6 +901,10 @@ fn a_huge_count_of_a_worker_does_not_stop_the_step() {
     let out = common::output(command.args(&words[1..]).current_dir(&dir));
     assert!(out.status.success(), "{out:?}");
     let said = String::from_utf8_lossy(&out.stdout);
-    let want = "found 60 serious faults. The checker called 0 problems";
-    assert!(said.contains(want), "{said}");
+    for want in [
+        "claimed 60 serious faults in 30 runs, 0 of them not correct.",
+        "examined 0 problems: 0 not correct or changed in weight.",
+    ] {
+        assert!(said.contains(want), "{want}: {said}");
+    }
 }

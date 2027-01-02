@@ -8,6 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The line about the new steps of the plan tells claimed and incorrect faults apart. Run `./install.sh`, and then `codeumbrella init --update`.
 - The tests question shows the last result of `fresh_attack` and its check, also after its correction. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
 - A line `For the person:` of a checker of an attack holds each automatic yes. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
 - A worker line that looks like `About the task:` gets its step name before it. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
@@ -22,7 +23,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- Each plan gets a full team: a checker of each attack, and one new attacker that sees no earlier result. From the 30th ended run with these steps, the tests question shows two numbers. Run `./install.sh`. Then run `codeumbrella init --update` only with no active run, because a run after the attacks gets no automatic yes.
+- Each plan gets a full team: a checker of each attack, and one new attacker that sees no earlier result. From the 30th ended run with these steps, the tests question shows the numbers of these steps. Run `./install.sh`. Then run `codeumbrella init --update` only with no active run, because a run after the attacks gets no automatic yes.
 
 ## [0.43.0] - 2027-01-02
 

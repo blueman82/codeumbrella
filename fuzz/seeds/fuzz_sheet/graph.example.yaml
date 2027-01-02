@@ -1205,15 +1205,17 @@ steps:
   # name and `(good): ` or `(bad): `. A first line `Not complete:` of one of
   # them moves to the start of the full text.
   #
-  # A worker line can look like the line with the two numbers, which starts with
+  # A worker line can look like the line with the numbers, which starts with
   # `About the task: `. Such a line gets its step name before it. Signs, spaces,
   # capitals and terminal codes do not hide it. The lines of `attack_plan` stay
   # as they are.
   #
   # From the 30th ended run with these steps, a last line `About the task: `
-  # gives two numbers. They are the serious faults of `fresh_attack`, and the
-  # problems that a check called not correct or changed in weight. The file
-  # `.codeumbrella/plan-team.decided` ends that line.
+  # gives the numbers of these steps. They are the serious faults that
+  # `fresh_attack` claimed, and its runs. Then come those faults that its
+  # checker called not correct. Last come the problems that the checks
+  # examined, and those that they called not correct or changed in weight.
+  # The file `.codeumbrella/plan-team.decided` ends that line.
   #
   # After a fan of two attackers, the step takes the text of each attacker
   # from its last log line. After an error and `resume`, the line of the
@@ -1351,12 +1353,12 @@ steps:
             | [$facts, ($head + $later_cuts + $about + $rest + $later | join("\n"))]
             | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
             before='not checked: the result of the attack (cannot read log.jsonl)'
-          # The two numbers of the check and of the fresh look, from each ended
+          # The numbers of the checks and of the fresh look, from each ended
           # run with these steps.
           numbers() (
             [ ! -e .codeumbrella/plan-team.decided ] || exit 0
             set +f
-            runs=0 serious=0 changed=0 unread=0
+            runs=0 serious=0 looks=0 incorrect=0 examined=0 changed=0 unread=0
             steps='check_attack(_[23])?|fresh_attack|check_fresh_attack'
             for d in .codeumbrella/runs/*/; do
               state=$(jq -er .status "$d/state.json" 2>/dev/null) || state=
@@ -1364,28 +1366,50 @@ steps:
               found=
               [ -z "$state" ] || found=$(jq -rs --arg steps "^($steps)\$" '
                 def counts($re): [.summary | strings | split("\n")[] | capture($re)];
-                [.[] | select(.step // "" | test($steps))] as $new
+                def sum: add // 0;
+                def n($name): "(?<\($name)>[0-9]{1,6})";
+                ("^Fresh attack: serious " + n("s") + ", small " + n("m") + "\\s*$") as $fresh
+                | ("^Attack check: confirmed " + n("c") + ", not correct " + n("b")
+                   + ", not known " + n("u") + ", changed weight " + n("w")
+                   + "(, serious not correct " + n("s") + ")?\\s*$") as $check
+                | [.[] | select(.step // "" | test($steps))] as $new
                 | if $new == [] then "" else
-                    [$new[] | select(.step == "fresh_attack")
-                     | counts("^Fresh attack: serious (?<n>[0-9]{1,6}), small [0-9]+\\s*$")[].n
-                     | tonumber] as $serious
-                    | [$new[] | select(.step != "fresh_attack")
-                       | counts("^Attack check: confirmed [0-9]+, not correct (?<n>[0-9]{1,6}), not known [0-9]+, changed weight (?<w>[0-9]{1,6})\\s*$")[]
-                       | (.n, .w) | tonumber] as $changed
-                    | "\($serious | add // 0) \($changed | add // 0)"
+                    # `last` is the serious count of the fresh look before a check.
+                    reduce $new[] as $e ([0, 0, 0, 0, 0, 0];
+                      . as [$serious, $looks, $incorrect, $examined, $changed, $last]
+                      | if $e.step == "fresh_attack" then
+                          [$e | counts($fresh)[].s | tonumber] as $f
+                          | [$serious + ($f | sum), (if $f == [] then $looks else 1 end),
+                             $incorrect, $examined, $changed, ($f | sum)]
+                        else
+                          ($e | counts($check)) as $c
+                          | (if $e.step == "check_fresh_attack"
+                             then [([$c[] | .s // "0" | tonumber] | sum), $last] | min
+                             else 0 end) as $wrong
+                          | [$serious, $looks, $incorrect + $wrong,
+                             $examined + ([$c[] | .c, .b, .u | tonumber] | sum),
+                             $changed + ([$c[] | .b, .w | tonumber] | sum), $last]
+                        end)
+                    | .[:5] | join(" ")
                   end' "$d/log.jsonl" 2>/dev/null) || state=
               if [ -z "$state" ]; then
                 ! jq -rR 'fromjson? | objects | .step | strings' "$d/log.jsonl" 2>/dev/null |
                   grep -Eqx "$steps" || unread=$((unread + 1))
               elif [ -n "$found" ]; then
                 runs=$((runs + 1))
-                serious=$((serious + ${found% *}))
-                changed=$((changed + ${found#* }))
+                IFS=' ' read -r s l i e c <<EOF_NUMBERS
+          $found
+          EOF_NUMBERS
+                serious=$((serious + s))
+                looks=$((looks + l))
+                incorrect=$((incorrect + i))
+                examined=$((examined + e))
+                changed=$((changed + c))
               fi
             done
             [ "$runs" -ge 30 ] || exit 0
-            printf 'About the task: information from %s ended runs. The fresh attacker found %s serious faults. The checker called %s problems not correct or changed their weight. You decide if these steps stay. To end this line, make the file .codeumbrella/plan-team.decided.' \
-              "$runs" "$serious" "$changed"
+            printf 'About the task: information from %s runs. The fresh look claimed %s serious faults in %s runs, %s of them not correct. The checker examined %s problems: %s not correct or changed in weight. After you decide if these steps stay, make .codeumbrella/plan-team.decided.' \
+              "$runs" "$serious" "$looks" "$incorrect" "$examined" "$changed"
             [ "$unread" = 0 ] || printf ' Not read: %s runs.' "$unread"
             printf '\n'
           )

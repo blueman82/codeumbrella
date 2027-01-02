@@ -328,6 +328,8 @@ Two attackers can work on one plan at the same time. Read rule 16 first. It name
    - Select 2 to 5 experts from the fields that the plan changes.
    - Each expert uses the methods and the tools of its field on raw data, and not only questions. Raw data is the code, the logs of earlier runs, a count or a small trial in your scratch folder.
    - Each `serious` fault names its method, and the command or the file that shows it.
+   - In the summary, each `serious` fault starts with `Serious:`. The short expert tag of rule 3 comes directly after that word.
+   - The count of these faults is the number `serious <n>` of the last line.
    - A reliability expert follows a kill between two writes in the code. A `security` expert tries a file name with a line end. A data expert counts in the logs how frequently the condition occurs.
    - Do not do the test runs of `attack_tests` again.
    - A small point does not make the result bad.
