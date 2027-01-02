@@ -39,8 +39,8 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 - The builder, the checker, the simplifier and the user checker can connect to a server on the same computer. An example is a database.
 - A worker can read the tests paper, but it cannot change it. The builder and the checker cannot write to the papers folder.
 - The supervisor compares each paper with its fingerprint before each step.
-- The workers write in a copy of the project in the `work` folder of the run. A run does not change the project folder or its branch.
-- After status Done of a task, the person gets the code with `git pull`. The run folder then has no `work` and no `clean` copy.
+- The workers write in a copy of the project in the `work` folder of the run. A run changes the project folder only after a merge, and only forward on the default branch.
+- After status Done of a task, the project folder has the code. If the note names `git pull`, the person runs it. A goal with the block `conductor` is different. The code of its tasks comes with its last PR. The run folder then has no `work` and no `clean` copy.
 - A worker can write to the `.git` folder of its copy. Thus the supervisor gets the work into a clean copy before the push.
 - A Claude worker uses only the settings of its role, not the settings of the project.
 
@@ -191,6 +191,7 @@ The path has six parts. Each part has its own diagram below.
 - GitHub can remove the PR from the merge queue with no merge. Then the run stops immediately, and the note gives the reason of GitHub. The file `merge-queue` in the run folder keeps what the run saw.
 - After that stop, a usual `resume` stops again and starts no merge. For a new try, you write `merge` as the value of `at` in `state.json`, and then use `resume`. Your first yes stays.
 - Then `wait_for_merge` writes the record of the merge, the file `merged` in the run folder. The steps `save_lessons`, `tidy_lessons` and `queue_follow_ups` read it. With no good record, each of them stops the run.
+- After that record, the step updates the default branch in the project folder with `git merge --ff-only`. Unsaved work or a different branch stops the update, and the note of the run tells that.
 - The picture does not show the step `wait_for_merge`.
 - The learner writes a lesson test on the run branch, or a short entry in the paper `lessons`.
 - After the merge, the step `save_lessons` adds the changes of that paper to `.codeumbrella/lessons.md`. Git does not see that file.
