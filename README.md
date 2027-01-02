@@ -28,7 +28,7 @@ After the merge, the step `save_lessons` adds the entries to `.codeumbrella/less
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
-The builder can find a bad paper test, and then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, and no merge came after your last yes. The attacker, the checker and the new attacker find no problem. The checker writes no line `For the person:`. The chat tells you that change at the PR question.
+The builder can find a bad paper test, and then the planner corrects only that test. The tests question does not come again if four things are correct. The spec stays, and no merge came after your last yes. The attacker, the checker and the new attacker find no problem. The checker writes no line `For the person:`. The chat tells you that change at the PR question.
 
 Each other change of the papers brings the tests question.
 
