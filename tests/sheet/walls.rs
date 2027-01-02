@@ -154,7 +154,7 @@ fn no_role_can_read_a_private_folder_or_a_browser() {
         }
         files += 1;
     }
-    assert_eq!(files, 26, "each role has two settings files");
+    assert_eq!(files, 28, "each role has two settings files");
 }
 
 #[test]
@@ -499,14 +499,14 @@ exit 3"#;
 #[test]
 fn a_codex_try_cannot_use_the_result_of_a_try_before() {
     let dir = project();
-    // The first four calls (test_before, plan and the two attackers) write a result. Each call after
-    // that writes nothing. `mkdir` counts also the calls that start at the same time.
+    // The first six calls write a result: test_before, plan, the two attackers, their check and
+    // the fresh attacker. Each call after that writes nothing. `mkdir` counts also the calls that start at the same time.
     tool(
         &dir,
         "codex",
         r#"env > "$CU_DATA/env.txt"
 for a in "$@"; do echo "$a"; done > "$CU_DATA/args.txt"
-mkdir "$CU_DATA/1" 2>/dev/null || mkdir "$CU_DATA/2" 2>/dev/null || mkdir "$CU_DATA/3" 2>/dev/null || mkdir "$CU_DATA/4" 2>/dev/null || exit 0
+mkdir "$CU_DATA/1" 2>/dev/null || mkdir "$CU_DATA/2" 2>/dev/null || mkdir "$CU_DATA/3" 2>/dev/null || mkdir "$CU_DATA/4" 2>/dev/null || mkdir "$CU_DATA/5" 2>/dev/null || mkdir "$CU_DATA/6" 2>/dev/null || exit 0
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     );

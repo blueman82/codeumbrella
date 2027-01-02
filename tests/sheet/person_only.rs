@@ -181,6 +181,9 @@ fn a_person_only_repair_goes_to_the_plan_after_one_try() {
         "attack_risks good",
         "attack_tests good",
         "attack_plan good",
+        "check_attack good",
+        "before_fresh_attack good",
+        "fresh_attack good",
         "ste_check_plan good",
     ];
     let found = from_first(&steps(&run), "repair bad", want.len());

@@ -4517,3 +4517,98 @@ Known limits:
 - A shell with no process group, such as `dash` with no terminal, ends only `git fetch` at the limit. A command that it started can stay.
 
 Rules: `docs/rules/safety.md`, `docs/rules/merge.md` and `docs/rules/sheet.md`, the lines with the mark D235.
+
+## D235. recall makes all searches before it opens a hit
+
+Date: 1 January 2027.
+
+The causes:
+
+- The hits of the first searches filled `recall.txt`. Then the searches for the files of the task did not run.
+- A kept hit of an earlier run did not show which run it is from.
+
+The count:
+
+- 103 earlier runs made a search. In 60 of them, `recall.txt` came to its limit of 200000 bytes.
+- In 52 of these 60 runs, one or more files of the task got no search.
+- The 1596 full answers of `muninn search` each had fewer than 7000 bytes. So the opened hits fill the file, not the searches.
+
+The compared solutions:
+
+- Used: make all searches first. Then open the first hit of each search before a second hit.
+- Refused: a part of the limit for each type of search. The first error texts can then use the part of the last one.
+- Refused: a part of the limit for each text. With 16 texts, one answer and one hit fill a part.
+- Refused: one opened hit for each search. With 16 texts, the hits stay above the limit.
+- Refused: a larger limit. The count gives no cause for it.
+
+The date of a run comes from the Unix seconds in its run id, in UTC. We rejected the time of the chat, because a run can work for more than one day.
+
+One try with the task of run-1798825845-4373 and the store of this computer:
+
+- The trial of the task, with the step of before: 18 searches, 30 opened hits and 69 seconds.
+- The new step: 27 searches and 27 opened hits, in two runs. The runs took 253 and 63 seconds.
+- The step of before, on the same day: 22 searches, 30 opened hits and 82 seconds.
+- We did not find the cause of the 253 seconds. In the second run, the searches took 54 seconds and the hits 9 seconds.
+
+Known limits:
+
+- A task with many texts opens fewer hits for its first line than before.
+- The last texts of a large task can have no opened hit. Its line shows the run id and the date.
+- More searches can make the step slower.
+
+Rule: `docs/rules/sheet.md`, the lines with the mark D235.
+
+## D236. Each plan gets a full team: a checker and a new attacker
+
+Date: 1 January 2027.
+
+Each attack after the first one gets the result of the correction, and its rules tell it to check the earlier problems. So after a good first attack, no worker looked at the corrected plan as a new one. No worker checked a claim of an attacker.
+
+The permission of the person, on 1 January 2027: "it needs to be in the factory just like the team". The person also wants experts that use the methods and tools of their field, and numbers that the factory shows itself.
+
+The data of the runs since 31 December 2026, counted by hand, so the numbers are not exact:
+
+- A helper from the chat, not from the factory, examined each plan again, with no knowledge of the attacks. In 20 of its 52 answers with a point about the plan, 5 had an important new fault. 9 had a small new one. So approximately 18% of 72 tests questions had an important new fault.
+- Of 60 problems in the second or a subsequent attack, 38 were in the plan at the first attack. 18 came from a correction.
+- No incorrect problem of an attacker was found. This proof is weak, because nobody checked each claim.
+- All attacks of a plan use 12 minutes of a run of 104 minutes in the middle.
+
+The team has this sequence: the attackers, the checker, the correction of the planner, and then the new attacker.
+
+The time, as an estimate, because no check ran:
+
+- One check or new look takes approximately the 4 to 5 minutes of one attack.
+- In the last 15 runs with attacks, a run had 3 groups of attacks in the middle, new plans included.
+- So the full team adds approximately 15 to 22 minutes to a usual run. A bad new look adds 8 to 10 more.
+
+The solutions and their causes:
+
+- The sheet alone is not sufficient, so `src/engine.rs` changes. The automatic yes read only the last attack, so a new last attack made four things weaker.
+- Solution A adds steps, and the supervisor reads all attacks of one plan. We use this one.
+- Solution B makes `attack_plan_4` come after each good attack. We rejected it, because that step gets the earlier result.
+- The step `before_fresh_attack` hides the result with a fixed text. A new sheet line is the second solution. We rejected it, because an earlier command refuses an unknown line.
+- The checker runs after each of the first three attacks. A check only after a problem skips 3 of 15 good attacks, and needs a fixed line of each attacker.
+- The checker is a new role, `verifier`. A rule for the role `attacker` is the second solution. The supervisor counts each step of that role as an attack.
+- After the correction of the new look comes one narrow attack, `attack_plan_5`. A second full team costs approximately 15 minutes and has no end.
+- The two numbers show as one line `About the task:` at the tests question. A new command or a new line of `status` is larger.
+- The stronger walls apply to a sheet with a checker or with one more attack after a good attack. Thus a sheet from before works as today.
+
+Known limits:
+
+- After a bad `attack_plan_4`, the run goes to the tests question with no new look. The person sees the bad result.
+- A run that is after the attacks gets no automatic yes with the new sheet. So install and use `codeumbrella init --update` only with no active run.
+
+The measure: after 30 runs with the new steps, the person sees two numbers and tells if each step stays.
+
+- The count of important faults that `fresh_attack` found.
+- The count of problems that the checker called not correct or changed in weight.
+
+The file `.codeumbrella/plan-team.decided` ends the line with the numbers.
+
+These sentences no longer apply:
+
+- "There are 4 attacks at the maximum for each plan" in `ARCHITECTURE.md` and `docs/rules/safety.md`.
+- "For a faster run, you can remove the four attacks, their parts and the three correction steps" in `ARCHITECTURE.md`.
+- "A good and a bad result go to `ste_check_plan`" about `attack_plan_4` in `docs/rules/sheet.md`.
+
+Rule: the lines with the mark D236 in `AGENTS.md` and `docs/rules/`.

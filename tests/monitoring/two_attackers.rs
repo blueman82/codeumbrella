@@ -117,7 +117,8 @@ fn the_way_of_a_task_has_each_attacker_at_the_position_of_its_fan() {
                 .map(|text| text.split(' ').collect::<Vec<_>>())
                 .find(|steps| steps.contains(&fan.as_str()));
             let steps = found.unwrap_or_else(|| panic!("{rel}: no {fan}"));
-            for part in [risks, tests] {
+            let check = format!("check_attack{round}");
+            for part in [risks, tests, check] {
                 assert!(steps.contains(&part.as_str()), "{rel}: {part}, {steps:?}");
             }
         }

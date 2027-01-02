@@ -7,6 +7,8 @@ STEP = {
     'find_pr': ('build', 'Look for the pull request'), 'open_pr': ('build', 'Open the pull request'), 'merge': ('build', 'Merge the change'),
     'test_before': ('check', 'Test the starting code'), 'plan': ('plan', 'Write the plan'), 'attack_plan': ('attack', 'Attack the plan'),
     'attack_risks': ('attack', 'Look for risks in the plan'), 'attack_tests': ('attack', 'Try to break the planned tests'),
+    'check_attack': ('check', 'Check the attack on the plan'), 'before_fresh_attack': ('attack', 'Hide the earlier results'),
+    'fresh_attack': ('attack', 'Attack the plan with a fresh look'), 'check_fresh_attack': ('check', 'Check the fresh attack'),
     'correct_plan': ('correct', 'Correct the plan'), 'correct_words': ('correct', 'Correct the wording'), 'build': ('build', 'Build the code'),
     'simplify': ('build', 'Simplify the code'), 'fix_merge': ('build', 'Repair the merge conflict'), 'repair': ('build', 'Repair the code'),
     'check_no': ('check', 'Check the points of the no'), 'run_tests': ('check', 'Run the full tests'), 'check_tests': ('check', 'Check the tests'), 'check_safety': ('check', 'Check the safety walls'),

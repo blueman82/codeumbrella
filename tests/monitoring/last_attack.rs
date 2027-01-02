@@ -1,4 +1,4 @@
-//! Test of the position of the step `attack_plan_4` on the way of a task in
+//! Test of the positions of the last attacks on the way of a task in
 //! Hollis. Without a position of its own, the light goes back to the first
 //! attack. No server, no worker.
 
@@ -26,5 +26,9 @@ fn the_way_of_a_task_has_the_last_attack_after_the_last_correction() {
         let attack = at("attack_plan_4");
         let words = at("ste_check_plan correct_words");
         assert!(fix < attack && attack < words, "{rel}");
+        let fresh = at("check_fresh_attack");
+        let fix = at("correct_plan_4");
+        let last = at("attack_plan_5");
+        assert!(fresh < fix && fix < last && last < words, "{rel}");
     }
 }

@@ -12,6 +12,7 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 |---|---|---|---|
 | planner | Claude: no shell. Codex: a sandbox | the task | writes the papers: the plan, the tests and the PR |
 | attacker | a sandbox | the plan and the tests | finds weak points, in a scratch folder only |
+| verifier | a sandbox | the plan and the tests | checks each problem of an attack, in a scratch folder only |
 | builder | a sandbox | the plan | writes code on the run branch |
 | checker | a sandbox | the plan and the tests | compares the tests and runs them |
 | safety | a sandbox | the plan | reads the change and writes no file |
@@ -75,14 +76,16 @@ The path has six parts. Each part has its own diagram below.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
 - The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
 - Each of the first three attacks is a fan of two attackers that work at the same time. Only `attack_tests` builds and runs the tests. A bad result of one makes the attack bad.
-- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. In a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack by default. With `look_at_tests: false` in `ask_person`, it does as a goal.
-- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the tests question comes. A run of a goal can have 3 more attacks before the question. So can a run with `look_at_tests: false`. The rule of a goal gives no yes after a third correction.
+- A bad result of the first three attacks goes to its check. An open problem goes to a step `correct_plan`, and then the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. In a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack by default. With `look_at_tests: false` in `ask_person`, it does as a goal.
+- A plan gets 6 attacks at the maximum, with the new look. Then `ste_check_plan` checks the words, and the tests question comes. A run of a goal can start the last attacks again, 3 more times at the maximum. So can a run with `look_at_tests: false`. The rule of a goal gives no yes after a third correction.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The attacks and the corrections go in one line, with no path back. Thus the workers cannot go in a circle.
-- The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI. It also shows the lines `About the task:` of the first attack before the result.
+- The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI. It also shows the lines `About the task:` of the first attack before the result. From the 30th ended run, it adds one line with the numbers of the checks and of the new attacker.
 - A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries for the same violation.
 - The optional step `required_checks` can come after `ste_check_plan` and before the tests question. It runs each required test with a good input and a bad input. An incorrect test goes back to `plan`. It has no AI and is off by default, so the pictures do not show it.
-- For a faster run, you can remove the four attacks, their parts and the three correction steps.
+- After each of the first three attacks, a `verifier` checks its result. It also checks a bad result of the new attacker. The planner corrects only the open problems.
+- After the last good attack, `fresh_attack` looks at the plan one time, with no earlier result. After its correction, `attack_plan_5` looks at that correction. After a bad `attack_plan_4`, no new look comes, and you see the bad result. The pictures show these steps in part 1.
+- For a faster run, you can remove the checks and the new look. The comment of the sheet tells which lines then change.
 
 ### Part 2: the build
 

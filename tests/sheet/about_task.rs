@@ -2,6 +2,9 @@
 //! `ste_check_plan` puts them before the result at the tests question, also
 //! after a second attack. The checker of words is simulated. No worker, no
 //! network.
+//!
+//! The last part is about one more such line. It has the numbers of the new
+//! steps of the plan, from the logs of the ended runs.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -9,6 +12,7 @@ use crate::common;
 
 use serde_json::json;
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 /// The step that makes the text for the tests question.
@@ -42,6 +46,11 @@ fn entry(step: &str, ok: bool, summary: &str) -> String {
 /// Gives the output with no line end at its end.
 fn result_for(log: &str, checker: &[&str]) -> String {
     let dir = common::temp_folder("about-task");
+    result_in(&dir, log, checker)
+}
+
+/// As `result_for`, in the project `dir`.
+fn result_in(dir: &Path, log: &str, checker: &[&str]) -> String {
     let place = dir.join(".codeumbrella/runs/run-1");
     let spec = place.join("papers/spec");
     fs::create_dir_all(&spec).expect("make the paper");
@@ -58,7 +67,7 @@ fn result_for(log: &str, checker: &[&str]) -> String {
         }
     }
     let mut command = Command::new(&words[0]);
-    command.args(&words[1..]).current_dir(dir.path());
+    command.args(&words[1..]).current_dir(dir);
     let out = common::output(&mut command);
     assert!(out.status.success(), "{out:?}");
     assert!(!dir.join("hacked").exists(), "a shell ran the log");
@@ -166,4 +175,175 @@ fn the_lines_of_the_checker_of_words_come_last() {
     let want = format!("{LINE}\nno fault\n{told}");
     let found = result_for(&log, &["sh", "-c", CHECKER, "sh"]);
     assert_eq!(found, want);
+}
+
+// ---------------------------------------------------------------------
+// The numbers of the checker and of the fresh attacker
+// ---------------------------------------------------------------------
+
+/// The result of a checker: 2 problems are not correct and 1 changed.
+const CHECKED: &str =
+    "a fault\nAttack check: confirmed 4, not correct 2, not known 1, changed weight 1";
+
+/// The result of a fresh attacker with 2 serious faults.
+const LOOKED: &str = "a fault\nFresh attack: serious 2, small 3";
+
+/// The log of a run with the two new steps.
+fn team_log() -> String {
+    let mut log = entry(FIRST, true, "looked");
+    log += &entry("check_attack", false, CHECKED);
+    // The planner copies the lines. They do not count a second time.
+    log += &entry("correct_plan", true, &format!("{CHECKED}\n{LOOKED}"));
+    log += &entry("fresh_attack", false, LOOKED);
+    log
+}
+
+/// Writes the log and the notebook of one more run of the project.
+fn add_run(dir: &Path, number: usize, status: &str, log: &str) {
+    let place = dir.join(format!(".codeumbrella/runs/run-9{number}"));
+    fs::create_dir_all(&place).expect("make the run");
+    let state = json!({"task": "a task", "status": status});
+    fs::write(place.join("state.json"), state.to_string()).expect("state");
+    fs::write(place.join("log.jsonl"), log).expect("log.jsonl");
+}
+
+/// A project with this number of ended runs that have the new steps. A half of
+/// them stopped. It also has runs that do not count.
+fn project(ended: usize) -> common::TempDir {
+    let dir = common::temp_folder("team-numbers");
+    for n in 0..ended {
+        let status = if n % 2 == 0 { "Done" } else { "Stopped" };
+        add_run(&dir, n, status, &team_log());
+    }
+    add_run(&dir, 901, "Running", &team_log());
+    add_run(&dir, 902, "Waiting", &team_log());
+    // A run from before the new steps.
+    add_run(&dir, 903, "Done", &entry(FIRST, true, LOOKED));
+    dir
+}
+
+/// The line with these numbers.
+fn numbers(runs: usize, serious: usize, changed: usize) -> String {
+    format!(
+        "About the task: information from {runs} ended runs. The fresh attacker found {serious} serious faults. The checker called {changed} problems not correct or changed their weight. You decide if these steps stay. To end this line, make the file .codeumbrella/plan-team.decided."
+    )
+}
+
+/// The result for the tests question in the project `dir`.
+fn shown(dir: &Path) -> String {
+    result_in(dir, &entry(FIRST, true, "no fault"), &[])
+}
+
+#[test]
+fn from_the_30th_ended_run_the_question_shows_the_two_numbers() {
+    assert_eq!(shown(&project(29)), "no fault");
+    for (runs, serious, changed) in [(30, 60, 90), (31, 62, 93)] {
+        let want = format!("no fault\n{}", numbers(runs, serious, changed));
+        assert_eq!(shown(&project(runs)), want);
+    }
+}
+
+/// `status` shows a line about the task with 300 characters at the maximum.
+#[test]
+fn the_line_of_the_numbers_comes_last_and_is_not_too_long() {
+    let dir = project(30);
+    let log = two_attacks(LINE, "no fault");
+    let found = result_in(&dir, &log, &["sh", "-c", CHECKER, "sh"]);
+    let line = numbers(30, 60, 90);
+    let told = "not checked: checker_unavailable (spec/spec.md)";
+    assert_eq!(found, format!("{LINE}\nno fault\n{told}\n{line}"));
+    assert!(line.len() < 280, "{}", line.len());
+}
+
+/// A run with a no has two plans. The run counts one time, and each result of
+/// its new steps counts.
+#[test]
+fn a_run_with_two_plans_counts_one_time_with_all_its_results() {
+    let dir = project(29);
+    let mut log = team_log() + &entry("look_at_tests", false, "no");
+    log += &team_log();
+    log += &entry("check_fresh_attack", true, CHECKED);
+    add_run(&dir, 904, "Done", &log);
+    let want = format!("no fault\n{}", numbers(30, 62, 96));
+    assert_eq!(shown(&dir), want);
+}
+
+/// Each of the four check steps counts. Each one has its own number, so the sum
+/// shows a missing one.
+#[test]
+fn each_check_step_adds_to_the_second_number() {
+    let dir = project(29);
+    let mut log = entry(FIRST, true, "looked");
+    for (step, n) in [
+        ("check_attack", 1),
+        ("check_attack_2", 10),
+        ("check_attack_3", 100),
+        ("check_fresh_attack", 1000),
+    ] {
+        let said = format!(
+            "a fault\nAttack check: confirmed 1, not correct {n}, not known 0, changed weight {n}"
+        );
+        log += &entry(step, false, &said);
+    }
+    add_run(&dir, 904, "Done", &log);
+    let want = format!("no fault\n{}", numbers(30, 58, 87 + 2222));
+    assert_eq!(shown(&dir), want);
+}
+
+/// A run can stop before the fresh look. One line of a new step is sufficient.
+#[test]
+fn a_run_with_only_one_new_step_counts() {
+    for (step, said, serious, changed) in [
+        ("check_attack", CHECKED, 58, 90),
+        ("fresh_attack", LOOKED, 60, 87),
+    ] {
+        let dir = project(29);
+        let log = entry(FIRST, true, "looked") + &entry(step, false, said);
+        add_run(&dir, 904, "Stopped", &log);
+        let want = format!("no fault\n{}", numbers(30, serious, changed));
+        assert_eq!(shown(&dir), want, "{step}");
+    }
+}
+
+/// A worker gives no counts, or a bad line. Its run counts with the numbers 0,
+/// and the record has no damage.
+#[test]
+fn a_bad_line_of_counts_adds_nothing_and_damages_no_run() {
+    let logs = [
+        entry("fresh_attack", false, "a fault"),
+        entry("fresh_attack", false, "Fresh attack: serious x, small 1"),
+        entry("check_attack", false, "Attack check: confirmed 1, not"),
+        "{\"ok\":false,\"step\":\"fresh_attack\"}\n".to_owned(),
+    ];
+    for log in logs {
+        let dir = project(29);
+        add_run(&dir, 904, "Done", &log);
+        let want = format!("no fault\n{}", numbers(30, 58, 87));
+        assert_eq!(shown(&dir), want, "{log}");
+    }
+}
+
+/// The person decided, so the line does not come again.
+#[test]
+fn the_file_of_the_person_ends_the_line() {
+    let dir = project(30);
+    let want = format!("no fault\n{}", numbers(30, 60, 90));
+    assert_eq!(shown(&dir), want);
+    let file = dir.join(".codeumbrella/plan-team.decided");
+    fs::write(file, "").expect("the file");
+    assert_eq!(shown(&dir), "no fault");
+}
+
+/// A damaged record holds no run. The line tells how many runs it left out.
+#[test]
+fn a_run_that_is_not_readable_shows_in_the_line() {
+    let dir = project(30);
+    let cut = team_log() + "{\"ok\":tr\n";
+    add_run(&dir, 905, "Done", &cut);
+    add_run(&dir, 906, "Done", &team_log());
+    let state = dir.join(".codeumbrella/runs/run-9906/state.json");
+    fs::write(state, "{").expect("the notebook");
+    let line = numbers(30, 60, 90);
+    let want = format!("no fault\n{line} Not read: 2 runs.");
+    assert_eq!(shown(&dir), want);
 }

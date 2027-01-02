@@ -273,6 +273,8 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "simplify",
             "learn",
@@ -281,7 +283,9 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "follow_up",
             "check_follow_ups",
             "plan",
-            "attack_risks"
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
         ]
     );
     assert!(!run.state.results.contains_key("merge"));
@@ -298,6 +302,8 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "simplify",
             "learn",
@@ -307,6 +313,8 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "check_follow_ups",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "simplify",
             "learn",
@@ -340,9 +348,13 @@ fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "plan",
-            "attack_risks"
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
         ]
     );
     // The planner gets the bad result of the builder.
@@ -412,6 +424,8 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
         "test_before",
         "plan",
         "attack_risks",
+        "check_attack",
+        "fresh_attack",
         "build",
         "simplify",
         "learn",
@@ -420,6 +434,8 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
         "repair",
         "plan",
         "attack_risks",
+        "check_attack",
+        "fresh_attack",
     ];
     assert_eq!(worker.calls(), calls);
     // The planner gets the bad result of the builder in `repair`.
@@ -448,8 +464,8 @@ fn after_a_yes_after_a_bad_repair_the_run_does_the_build_again() {
     // After the second yes: the build, the simplifier, the learner and a
     // good check.
     let calls = worker.calls();
-    assert_eq!(calls.len(), 18, "{calls:?}");
-    let after = calls[11..].to_vec();
+    assert_eq!(calls.len(), 22, "{calls:?}");
+    let after = calls[15..].to_vec();
     assert_eq!(
         after,
         [
