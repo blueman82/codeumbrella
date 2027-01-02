@@ -8,6 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- Hollis finds each line `For the person` that the supervisor finds, and also its own shapes. Each one stops your `order`. Run `./install.sh`.
 - The tests question shows the last result of `fresh_attack` and its check, also after its correction. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
 - A line `For the person:` of a checker of an attack holds each automatic yes. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
 - A worker line that looks like `About the task:` gets its step name before it. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.

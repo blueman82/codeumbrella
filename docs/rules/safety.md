@@ -28,6 +28,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
 - At `look_at_tests`, the chat shows each such line of `check_attack`, `check_attack_2`, `check_attack_3` and `check_fresh_attack`. With one, an `order` of Hollis gives no yes to the tests. Hollis shows each with its step name. (D239)
 - A line `For the person:` of a `verifier` holds each automatic yes of a goal and of the machine checks. It counts in the full run log, also before a correction. The cause is `<step> has a line for the person`. Those words in the middle of a line hold nothing. (D239)
+- Hollis finds each line `For the person` that the supervisor finds, and also its own shapes. No colon is necessary, and capitals make no difference. `tests/monitoring/checker_notes.rs` tests this. (D240)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
 - A run that is not in a goal keeps its two questions, also with the block `conductor`. By default the person gets them. The block `ask_person` can let machine checks answer. (D230)
