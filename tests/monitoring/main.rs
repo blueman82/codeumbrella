@@ -27,4 +27,5 @@ mod simulated_claude;
 mod stop_card;
 mod two_attackers;
 mod waits_are_no_work;
+mod way_steps;
 mod words_of_the_person;
