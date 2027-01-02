@@ -4613,36 +4613,6 @@ Known limits:
 
 Rules: `docs/rules/safety.md`, `docs/rules/merge.md` and `docs/rules/sheet.md`, the lines with the mark D237.
 
-## D238. The person sees more of the fresh look and of the checker
-
-Date: 2 January 2027.
-
-The causes:
-
-- The tests question does not show `fresh_attack` after its correction. The checks `check_safety`, `check_review` and `check_use` each noted this.
-- `check_security` noted that a line `For the person:` of the role `verifier` holds no automatic yes.
-- `check_security` noted that a second line of a summary can imitate the line `About the task:` of the factory.
-
-The compared solutions:
-
-- The step shows the last `fresh_attack` of the plan. A show only after `attack_plan_5` loses it after a second start of `attack_plan_4` in a goal. A copy by the planner or the attacker can be forgotten.
-- One look at the full run log in `judge_team` holds the four answers. A look only at the last text of each checker misses a line from before a correction.
-- `skip_if` reads only the result of `check_attack` of the new plan. A look at the full log brings the question for each subsequent correction of a paper test.
-- Hollis and the chat look at the four checks of an attack. Each step with a name that starts with `check_` also has lines about code of an earlier try. The chat shows the lines itself, because the status text can cut a cause.
-- A worker line gets its step name. To remove it hides text from the person, and a mark does not tell who wrote it.
-
-Known limits:
-
-- A control code after other words can move the text on the screen, for example `a text\rAbout the task:`.
-- The accepted proof of the builder comes before the result of the attack, and it gets no name.
-- A run that is after the attacks gets no automatic yes with the new sheet. So run `codeumbrella init --update` only with no active run.
-
-These sentences no longer apply:
-
-- "The step uses only lines after that attack and after the last planner step." in `docs/rules/sheet.md`.
-
-Rule: the lines with the mark D238 in `docs/rules/`.
-
 ## D238. The line about the plan team tells claimed and incorrect faults apart
 
 Date: 2 January 2027.
@@ -4670,3 +4640,33 @@ These sentences no longer apply:
 - "Such a small point does not make the result bad. It counts only in `changed weight`, if its weight changes" in `roles/verifier.md`.
 
 Rule: the lines with the mark D238 in `docs/rules/sheet.md`.
+
+## D239. The person sees more of the fresh look and of the checker
+
+Date: 2 January 2027.
+
+The causes:
+
+- The tests question does not show `fresh_attack` after its correction. The checks `check_safety`, `check_review` and `check_use` each noted this.
+- `check_security` noted that a line `For the person:` of the role `verifier` holds no automatic yes.
+- `check_security` noted that a second line of a summary can imitate the line `About the task:` of the factory.
+
+The compared solutions:
+
+- The step shows the last `fresh_attack` of the plan. A show only after `attack_plan_5` loses it after a second start of `attack_plan_4` in a goal. A copy by the planner or the attacker can be forgotten.
+- One look at the full run log in `judge_team` holds the four answers. A look only at the last text of each checker misses a line from before a correction.
+- `skip_if` reads only the result of `check_attack` of the new plan. A look at the full log brings the question for each subsequent correction of a paper test.
+- Hollis and the chat look at the four checks of an attack. Each step with a name that starts with `check_` also has lines about code of an earlier try. The chat shows the lines itself, because the status text can cut a cause.
+- A worker line gets its step name. To remove it hides text from the person, and a mark does not tell who wrote it.
+
+Known limits:
+
+- A control code after other words can move the text on the screen, for example `a text\rAbout the task:`.
+- The accepted proof of the builder comes before the result of the attack, and it gets no name.
+- A run that is after the attacks gets no automatic yes with the new sheet. So run `codeumbrella init --update` only with no active run.
+
+These sentences no longer apply:
+
+- "The step uses only lines after that attack and after the last planner step." in `docs/rules/sheet.md`.
+
+Rule: the lines with the mark D239 in `docs/rules/`.
