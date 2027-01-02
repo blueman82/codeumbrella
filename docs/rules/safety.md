@@ -92,7 +92,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The push sends no tags.
 - No worker can write `.codeumbrella/find-keys` or its accepted results, so only the person changes them. No output of that command shows or goes into a file. Only the file, the line and the rule of a key show. (D229)
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
-- A run does not change the project folder or its branch.
+- Out of `.codeumbrella/`, a run writes in the project folder only in the second command of `&wait_run`. (D237)
+- That command only moves the default branch forward to the merged default branch of `origin`. (D237)
+- With unsaved work or on a different branch, it does not touch the folder. (D237)
+- It uses no stash and no reset. Hooks, `core.fsmonitor` and submodule updates are off. (D237)
 - A worker can write to `.git` of its copy. So that step and the push use a clean copy in the run folder that no worker can write.
 - The clean copy gets GitHub code from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
 - The push names the run `branch` two times, in full. (D4)

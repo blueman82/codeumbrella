@@ -268,10 +268,10 @@ start: copy
 goal: copy_goal
 
 steps:
-  # The workers write in a copy of the project in the run folder. A run does
-  # not change your project folder or its branch. After status Done, get the
-  # code with `git pull`. A tool in your project folder, for example in `.venv`,
-  # needs its full path in the test command.
+  # The workers write in a copy of the project in the run folder. After a merge,
+  # `&wait_run` moves your default branch forward to the merged code. A tool in
+  # your project folder, for example in `.venv`, needs its full path in the
+  # test command.
   # The second command keeps the lessons file of this moment as
   # `lessons.before.md` in the run folder, or an empty file. The step
   # `save_lessons` uses it.
@@ -5903,6 +5903,12 @@ steps:
   #
   # The check `&merge_record` of `save_lessons` examines the same format. A
   # change of one must also change the other.
+  #
+  # The second command then updates the project folder. It gets only the
+  # default branch from `origin` and uses `git merge --ff-only`. It does
+  # nothing if the folder has the merge. It changes nothing on a different
+  # branch, or with a change that `git status` shows. The fetch has a limit of
+  # 120 seconds. It always gives the exit code 0. (D237)
   wait_for_merge:
     type: command
     run: &wait_run
@@ -5988,6 +5994,102 @@ steps:
         - sh
         - *queue_shell
         - *lock_shell
+      # The second command brings the default branch of the project folder up
+      # to date with the merge, so the next task starts from the newest code.
+      # It always gives the exit code 0. When the folder does not get the merge,
+      # it writes one line into the file `done-note` of the run folder, and the
+      # note of the Done run shows that line. A task of a goal with the block
+      # `conductor` merges into the trial branch, so the command does nothing
+      # for it.
+      - - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          note=$r/done-note
+          err=$r/update-error
+          limit=120
+          unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+          rm -f "$note" 2> /dev/null
+          [ -z "$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null)" ] || exit 0
+          branch=$(sed -n 's/^Branch: //p' "$r/merged" 2> /dev/null)
+          commit=$(sed -n 's/^Merge commit: //p' "$r/merged" 2> /dev/null)
+          where="its default branch"
+          # Writes the line with the cause `$1`, and ends the command.
+          no() {
+            line=$(printf 'The project folder does not have the merge. Go to %s and run `git pull`. The cause: %s' "$where" "$1")
+            line=$(jq -rn --arg t "$line" '$t | gsub("[[:cntrl:]]"; " ")')
+            printf '%s\n' "$line"
+            printf '%s\n' "$line" > "$note"
+            exit 0
+          }
+          [ -n "$branch" ] && [ -n "$commit" ] || no "no good file merged in the run folder"
+          where="its branch \`$branch\`"
+          # Good if `HEAD` has the merge commit. It uses no network.
+          has_merge() { GIT_NO_LAZY_FETCH=1 git merge-base --is-ancestor "$commit" HEAD 2> /dev/null; }
+          ! has_merge || exit 0
+          # No hook, no file monitor and no submodule update. These values win
+          # against the settings of the project.
+          off='-c core.hooksPath=/dev/null -c core.fsmonitor=false -c submodule.recurse=false'
+          quiet='-c gc.auto=0 -c maintenance.auto=false'
+          # Ends the command if the folder is not on the default branch, or if
+          # it has unsaved work.
+          look() {
+            head=$(git symbolic-ref --quiet HEAD) || no "no branch"
+            [ "$head" = "refs/heads/$branch" ] || no "${head#refs/heads/}"
+            work=$(git $off --no-optional-locks status --porcelain --untracked-files=normal --ignore-submodules=none 2> "$err") || no "$(cat "$err")"
+            [ -z "$work" ] || no "unsaved work"
+          }
+          look
+          # The fetch writes through a symbolic ref, which can move a branch.
+          ref=refs/remotes/origin/$branch
+          s=0
+          git symbolic-ref --quiet "$ref" > /dev/null 2> "$err" || s=$?
+          case $s in
+            0) no "symbolic ref" ;;
+            1) ;;
+            *) no "$(cat "$err")" ;;
+          esac
+          # Ends the fetch and each command that it started, for example `ssh`.
+          end_fetch() {
+            kill -TERM "-$pid" 2> /dev/null || kill -TERM "$pid" 2> /dev/null
+            sleep 1
+            kill -KILL "-$pid" 2> /dev/null
+          }
+          pid=
+          trap '[ -z "$pid" ] || end_fetch; exit 0' TERM INT HUP
+          start=$(date +%s) || no "no time from date"
+          # With `-m`, the fetch gets its own group of commands.
+          set -m
+          (
+            # No question of git or of SSH, because no person sees it.
+            export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false SSH_ASKPASS_REQUIRE=force
+            # With no `--refmap=`, a setting can make the fetch move a branch.
+            exec git $off $quiet fetch --quiet --no-tags --no-recurse-submodules --refmap= origin "+refs/heads/$branch:$ref"
+          ) < /dev/null > "$err" 2>&1 &
+          pid=$!
+          set +m
+          while kill -0 "$pid" 2> /dev/null; do
+            now=$(date +%s) || now=$((start + limit))
+            if [ $((now - start)) -ge "$limit" ]; then
+              end_fetch
+              no "no answer of the server in $limit seconds"
+            fi
+            sleep 1
+          done
+          wait "$pid" || no "$(cat "$err")"
+          pid=
+          # The fetch can use a long time, and the person can work in that time.
+          look
+          verify=
+          case $(git config "branch.$branch.mergeOptions") in *--verify-signatures*) verify=--verify-signatures ;; esac
+          # A merge strategy of the settings, such as `ours`, makes git ignore
+          # `--ff-only`. These two values replace it.
+          env GIT_CONFIG_COUNT=2 "GIT_CONFIG_KEY_0=branch.$branch.mergeOptions" GIT_CONFIG_VALUE_0=--ff-only \
+            GIT_CONFIG_KEY_1=pull.twohead GIT_CONFIG_VALUE_1=recursive \
+            git $off $quiet merge --quiet --ff-only --no-autostash --no-overwrite-ignore --no-squash $verify "$ref" \
+            < /dev/null > "$err" 2>&1 || no "$(cat "$err")"
+          has_merge || no "the branch of origin does not have the merge commit"
+          exit 0
     next: save_lessons
 
   # The first command of `save_lessons`, `tidy_lessons` and `queue_follow_ups`
@@ -6187,6 +6289,11 @@ steps:
   # file `monitoring/hollis/queue_names.py` has the same rule. `jq` gives the
   # time.
   #
+  # Each task gets a last line `Needs:` with the queue file name of this run.
+  # So it waits until the project folder has the merge. A run that did not
+  # come from the queue adds no line. A task of a goal with the block
+  # `conductor` also adds none. (D237)
+  #
   # With no paper or an empty paper, the step changes nothing. It changes no
   # file of the queue. `ln` makes a name only if no file has it, in one
   # exclusive step. If a different file has the name, the task gets the next
@@ -6290,9 +6397,24 @@ steps:
             last=$new
           done
           if [ ! -d "$d" ]; then
+            # The queue file name of this run, or nothing. A task of a goal
+            # with the block `conductor` gets none. A name that `codeumbrella
+            # queue` cannot find in a line `Needs:` also gives none. A bad line
+            # of the events does not count.
+            name=
+            if [ -z "$(jq -r '.goal // empty' ".codeumbrella/runs/{run}/state.json" 2> /dev/null)" ]; then
+              name=$(jq -rRn '
+                [inputs | fromjson? | objects | select(.event == "started")][0].queue_file
+                | strings | select(. != "" and (test("[[:cntrl:]]|^\\s|\\s$") | not))' ".codeumbrella/runs/{run}/events.jsonl" 2> /dev/null) || name=
+            fi
             mkdir -p "$d.part"
             for f in $names; do
-              cat "$f" > "$d.part/${f##*/}"
+              t=$d.part/${f##*/}
+              cat "$f" > "$t"
+              if [ -n "$name" ]; then
+                [ -z "$(tail -c 1 "$t")" ] || echo >> "$t"
+                printf 'Needs: %s\n' "$name" >> "$t"
+              fi
             done
             mv "$d.part" "$d"
           fi
@@ -7116,7 +7238,8 @@ steps:
     on_bad_exit: 3
     next: wait_for_goal
 
-  # No AI. It waits for the merge of the goal, as `wait_for_merge` does.
+  # No AI. It waits for the merge of the goal, as `wait_for_merge` does. Then
+  # it updates the project folder, as `wait_for_merge` does. (D237)
   wait_for_goal:
     type: command
     run: *wait_run

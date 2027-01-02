@@ -188,6 +188,10 @@ const SAME_ERRORS: usize = 3;
 /// A warning shows this many characters of the error.
 const ERROR_CHARS: usize = 200;
 
+/// The status text shows this many characters of a note or of a cause. The
+/// note of a Done run takes this many of the file `done-note`.
+pub const NOTE_CHARS: usize = 300;
+
 /// This many stops of a part at the maximum time limit count as its run.
 const MAX_STOPS: usize = 2;
 
@@ -1962,9 +1966,34 @@ impl Run {
                 return Ok(());
             }
         }
-        self.halt(Status::Done, "All steps are complete.".to_owned())?;
+        self.halt(Status::Done, self.done_note())?;
         log::event(&self.dir, "done", json!({}));
         Ok(())
+    }
+
+    /// The note of a Done run. A command step can add one line to it, in the
+    /// file `done-note` of the run folder, where no worker can write.
+    fn done_note(&self) -> String {
+        let note = "All steps are complete.".to_owned();
+        let path = self.dir.join("done-note");
+        match fs::read(&path) {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                let line = text.lines().next().unwrap_or_default();
+                if line.trim().is_empty() {
+                    return note;
+                }
+                format!("{note} {}", shown(line, NOTE_CHARS))
+            }
+            Err(e) => {
+                if e.kind() != ErrorKind::NotFound {
+                    let cause = format!("cannot read {}: {e}", path.display());
+                    // The run is Done also if this line cannot go out.
+                    log::warn(&cause);
+                }
+                note
+            }
+        }
     }
 
     /// The rule of the supervisor for a question of a task run. It answers

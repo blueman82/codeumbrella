@@ -294,6 +294,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A file with two links is in the queue, or a run took it. A second start only moves it out of `follow-ups`. (D215)
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
   - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D195, D215)
+  - Each task gets a last line `Needs:` with the `queue_file` of the first event `started` of `events.jsonl`. A run with no usable name adds no line. A task of a goal with the block `conductor` also adds none. (D237)
+- At the end of a run, the note gets the first line of the file `done-note` of the run folder. That line has 300 characters at the maximum. A command step writes that file, and no worker can. (D237)
 - `clean_up` accepts a folder `work`, `clean` or `approved-rules` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127, D218)
 - `clean_up` and `clean_goal` remove `approved-rules.full` before `approved-rules`. (D218)
 - A project in the temp folder of the computer does not go into the list of projects.
