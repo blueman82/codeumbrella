@@ -1364,12 +1364,14 @@ steps:
                   grep -Eqx "$steps" || unread=$((unread + 1))
               elif [ -n "$found" ]; then
                 runs=$((runs + 1))
-                set -- $found
-                serious=$((serious + $1))
-                looks=$((looks + $2))
-                incorrect=$((incorrect + $3))
-                examined=$((examined + $4))
-                changed=$((changed + $5))
+                IFS=' ' read -r s l i e c <<EOF_NUMBERS
+          $found
+          EOF_NUMBERS
+                serious=$((serious + s))
+                looks=$((looks + l))
+                incorrect=$((incorrect + i))
+                examined=$((examined + e))
+                changed=$((changed + c))
               fi
             done
             [ "$runs" -ge 30 ] || exit 0
