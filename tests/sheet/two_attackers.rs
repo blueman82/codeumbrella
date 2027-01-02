@@ -906,16 +906,19 @@ fn a_repeated_step_shows_only_its_last_result() {
     assert_eq!(text_for(&format!("{old}{good}{more}")), full);
 }
 
-/// The plan changed after the fresh look, so only the attack of that change
-/// shows.
+/// The fresh look had a fault. The person sees that fault and the result of its
+/// check, also after the correction and the attack of that correction.
 #[test]
-fn after_the_last_correction_only_the_last_attack_shows() {
+fn after_the_last_correction_the_fresh_look_and_its_check_show() {
     let start = attack("", (true, RISKS), (true, TESTS));
     let mut start = start + &team("check_attack", (true, CHECKED), (false, "one fault"));
     start += &entry(CHECK_FRESH, false, "confirmed");
     start += &entry(FIX_FRESH, true, "corrected");
-    for (ok, want) in [(true, "a fault"), (false, "Bad last attack: a fault")] {
+    for (ok, sign) in [(true, ""), (false, "Bad last attack: ")] {
         let log = start.clone() + &entry(CLOSE, ok, "a fault");
+        let want = format!(
+            "{sign}a fault\nfresh_attack (bad): one fault\ncheck_fresh_attack (bad): confirmed"
+        );
         assert_eq!(text_for(&log), want);
     }
 }
@@ -999,5 +1002,40 @@ fn the_question_stays_away_only_after_a_good_and_complete_team() {
     ];
     for log in logs {
         assert_eq!(skips(&format!("{start}{log}")), None, "{log}");
+    }
+}
+
+/// This is a wall. The check was good, but it has a line for the person.
+#[test]
+fn a_line_for_the_person_of_the_check_brings_the_question() {
+    let mut start = entry("build", false, "tests/a.rs is bad.");
+    start += &entry("plan", true, "planned");
+    start += &attack("", (true, RISKS), (true, TESTS));
+    let found = |said: &str| {
+        let more = team("check_attack", (true, said), (true, LOOKED));
+        skips(&format!("{start}{more}"))
+    };
+    for line in [
+        "For the person: look.",
+        "- For the person: look.",
+        "**for the PERSON, no fault:** look.",
+    ] {
+        assert_eq!(found(&format!("{CHECKED}\n{line}")), None, "{line}");
+        assert_eq!(found(&format!("{line}\n{CHECKED}")), None, "{line}");
+    }
+    // These words in the middle of a line change nothing.
+    let said = format!("{CHECKED}\nI write no line `For the person:`.");
+    let want = "No tests question. Changed paper tests: tests/a.rs";
+    assert_eq!(found(&said).as_deref(), Some(want));
+
+    // Such a line of an attacker or of the fresh look changes nothing here.
+    let line = "For the person: look.";
+    let (risks, looked) = (format!("{RISKS}\n{line}"), format!("{LOOKED}\n{line}"));
+    for (risks, looked) in [(risks.as_str(), LOOKED), (RISKS, looked.as_str())] {
+        let mut log = entry("build", false, "tests/a.rs is bad.");
+        log += &entry("plan", true, "planned");
+        log += &attack("", (true, risks), (true, TESTS));
+        log += &team("check_attack", (true, CHECKED), (true, looked));
+        assert_eq!(skips(&log).as_deref(), Some(want), "{log}");
     }
 }

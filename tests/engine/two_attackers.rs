@@ -2,6 +2,9 @@
 //! time. Such an attack is a fan, and each part has the role `attacker`. With
 //! the line `role: attacker`, an earlier attack does not hold the PR. The
 //! worker is simulated. No Claude, no network.
+//!
+//! The last part is about a checker of such an attack that writes a line for
+//! the person.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -86,6 +89,8 @@ steps:
 struct Sim {
     bad: &'static [&'static str],
     said: Option<(&'static str, &'static str)>,
+    /// In its first start, this step gives a bad result with this text.
+    early: Option<(&'static str, &'static str)>,
     starts: Mutex<Vec<String>>,
 }
 
@@ -104,10 +109,12 @@ impl Worker for Sim {
             let folder = job.dir.join("papers").join(paper);
             fs::write(folder.join("spec.md"), "A plan.\n")?;
         }
+        let first = self.count(job.step) == 1;
         let ok = !self.bad.contains(&job.step);
-        let summary = match self.said {
-            Some((step, text)) if step == job.step => text.to_owned(),
-            _ => format!("the result of {}", job.step),
+        let (ok, summary) = match (self.early, self.said) {
+            (Some((step, text)), _) if first && step == job.step => (false, text.to_owned()),
+            (_, Some((step, text))) if step == job.step => (ok, text.to_owned()),
+            _ => (ok, format!("the result of {}", job.step)),
         };
         Ok(Outcome { ok, summary })
     }
@@ -289,4 +296,120 @@ fn a_sheet_with_only_attack_fans_holds_the_pr_of_a_goal() {
     let lines: Vec<&str> = sheet.lines().filter(away).collect();
     let sheet = lines.join("\n");
     holds_the_pr(&sheet, &Sim::default(), "the sheet has no fan step");
+}
+
+// ---------------------------------------------------------------------
+// A line for the person of a checker of the attack
+// ---------------------------------------------------------------------
+
+/// One attack with a checker of its result, the step `judge`. Then come the
+/// tests question, a check of the code and the PR question.
+const TEAM: &str = "start: attack
+steps:
+  attack: {type: fan, role: attacker, fan: [risks, tests], on_bad: judge, next: judge}
+  risks: ATTACKER
+  tests: ATTACKER
+  judge: {role: verifier, provider: claude, model: m, effort: low, max_tries: 9, on_bad: fix, next: look_at_tests}
+  fix: {role: planner, provider: claude, model: m, effort: low, writes: [spec], max_tries: 3, next: attack}
+  look_at_tests: {type: person, next: check}
+  check: {type: fan, fan: [safety], next: approval}
+  safety: CHECKER
+  approval: {type: person, next: end}
+  end: {type: command, run: [[true]]}
+";
+
+/// Texts of a checker with a line for the person.
+const FOR_PERSON: [&str; 3] = [
+    "No problem.\nFor the person: look.",
+    "- For the person: look.\nNo problem.",
+    "No problem.\n**for the PERSON, no fault:** look.",
+];
+
+/// A text of a checker with these words in the middle of a line.
+const NO_LINE: &str = "No problem. I write no line `For the person:`.";
+
+/// The cause that holds a yes after such a line.
+const CAUSE: &str = "judge has a line for the person";
+
+/// Workers with such a line of the checker. The last one has the line only in
+/// its first text. Then a correction and a good check with no line come.
+fn with_a_line() -> Vec<Sim> {
+    let last = FOR_PERSON.map(|text| Sim {
+        said: Some(("judge", text)),
+        ..Sim::default()
+    });
+    let first = Sim {
+        early: Some(("judge", FOR_PERSON[0])),
+        ..Sim::default()
+    };
+    last.into_iter().chain([first]).collect()
+}
+
+/// This is a wall. The yes of the person to the tests is no yes to the PR, so
+/// the line holds the two questions.
+#[test]
+fn a_line_for_the_person_of_a_checker_holds_each_yes_of_a_goal() {
+    for sim in with_a_line() {
+        let (mut run, graph, _dir) = task_run(TEAM, &sim);
+        waits_at(&run, "look_at_tests");
+        let judge = run.state.results.get("judge");
+        assert!(judge.is_some_and(|r| r.ok), "{judge:?}");
+        let want = format!("look_at_tests: {CAUSE}");
+        assert_eq!(run.state.goal_cause, want);
+        let yes = &run.state.goal_yes;
+        assert!(yes.is_empty(), "{yes:?}");
+
+        run.answer(true, "").unwrap();
+        run.go(&graph, &roles(), &sim).unwrap();
+        waits_at(&run, "approval");
+        let want = format!("approval: {CAUSE}");
+        assert_eq!(run.state.goal_cause, want);
+    }
+    // These words in the middle of a line hold nothing. The line of an attacker
+    // holds no yes of a goal, as before.
+    for said in [("judge", NO_LINE), ("risks", FOR_PERSON[0])] {
+        let sim = Sim {
+            said: Some(said),
+            ..Sim::default()
+        };
+        holds_the_pr(TEAM, &sim, "the target is the branch ");
+    }
+}
+
+/// Does a run with no goal, in which machine checks can answer the two
+/// questions. The person says yes to the tests. Gives the two notes.
+fn machine_notes(sim: &Sim) -> [String; 2] {
+    let block = "ask_person: {look_at_tests: false, approval: false}";
+    let sheet = format!("{block}\n{TEAM}").replace("ATTACKER", ATTACKER);
+    let graph = Graph::parse(&sheet.replace("CHECKER", CHECKER)).unwrap();
+    graph.check(&roles()).unwrap();
+    let dir = common::temp_folder("two-attackers-machine");
+    let mut run = Run::start(dir.join("run-1"), TASK, &graph).unwrap();
+    fs::write(run.dir.join("work/file"), "x").unwrap();
+    run.go(&graph, &roles(), sim).unwrap();
+    waits_at(&run, "look_at_tests");
+    let tests = run.state.note.clone();
+    run.answer(true, "").unwrap();
+    run.go(&graph, &roles(), sim).unwrap();
+    waits_at(&run, "approval");
+    [tests, run.state.note.clone()]
+}
+
+/// This is the same wall for the machine checks. The simulated run has no other
+/// proof, so this cause comes before a missing proof.
+#[test]
+fn a_line_for_the_person_of_a_checker_holds_each_yes_of_the_machine_checks() {
+    let want = format!("The machine checks gave no answer: {CAUSE}.");
+    for sim in with_a_line() {
+        for note in machine_notes(&sim) {
+            assert!(note.contains(&want), "no {want:?} in: {note}");
+        }
+    }
+    let sim = Sim {
+        said: Some(("judge", NO_LINE)),
+        ..Sim::default()
+    };
+    for note in machine_notes(&sim) {
+        assert!(!note.contains(CAUSE), "{note}");
+    }
 }
