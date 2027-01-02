@@ -4656,7 +4656,7 @@ The compared solutions:
 - The step shows the last `fresh_attack` of the plan. A show only after `attack_plan_5` loses it after a second start of `attack_plan_4` in a goal. A copy by the planner or the attacker can be forgotten.
 - One look at the full run log in `judge_team` holds the four answers. A look only at the last text of each checker misses a line from before a correction.
 - `skip_if` reads only the result of `check_attack` of the new plan. A look at the full log brings the question for each subsequent correction of a paper test.
-- Hollis and the chat look at the four checks of an attack. Each step with a name that starts with `check_` also has lines about code of an earlier try. The chat shows the lines itself, because the status text can cut a cause.
+- Hollis and the chat look at the four checks of an attack. Steps such as `check_review` and `check_safety` also have a name that starts with `check_`. At the tests question, their lines are about the code of an earlier try. The chat shows the lines itself, because the status text can cut a cause.
 - A worker line gets its step name. To remove it hides text from the person, and a mark does not tell who wrote it.
 
 Known limits:
@@ -4670,3 +4670,21 @@ These sentences no longer apply:
 - "The step uses only lines after that attack and after the last planner step." in `docs/rules/sheet.md`.
 
 Rule: the lines with the mark D239 in `docs/rules/`.
+
+## D240. Hollis finds each line for the person that the supervisor finds, and more
+
+Date: 2 January 2027.
+
+The cause: `check_safety`, `check_review` and `check_security` each noted that Hollis finds fewer lines than the supervisor. For example, `for the person: x` and a line with no colon did not stop an `order` of Hollis.
+
+The compared solutions:
+
+- Hollis uses the same pattern as the supervisor, and it keeps its own shapes of before. No hold gets weaker.
+- A new command of the supervisor can give the lines to Hollis. The plan rejected this, because it adds a new part for one pattern.
+
+Known and accepted limits:
+
+- In a line `About the task:`, a hidden mark or look-alike letter prevents the step name (0 of 292 runs).
+- Hollis shows only a list directly below a line `For the person`, and no other text there.
+
+Rule: the lines with the mark D240 in `docs/rules/`.

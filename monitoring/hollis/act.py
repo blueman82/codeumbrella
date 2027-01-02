@@ -36,10 +36,12 @@ OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 SHOWN = 240  # the most characters that Hollis shows of each part of an error
 WORDS = 1500  # the most characters that Hollis takes from the words of an answer or of a reader
-# A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
-MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
-NOTE = re.compile(rf'(?:{MARK})?[ \t]*(?:\*\*|__)?For the person\b[^:]*:')
-ITEM = re.compile(MARK)
+# A line of a list. Spaces can come first.
+ITEM = re.compile(r'[ \t]*(?:[-*+]|\d+[.)])[ \t]')
+# A line of a checker for the person, with at least each shape of `for_person` of the supervisor in `src/engine.rs`.
+# Spaces and marks can come first, then a number and the same signs again. Capitals make no difference, and no colon is necessary.
+SIGNS = r'[\s\-*+#>_\ufeff]*'
+NOTE = re.compile(rf'{SIGNS}(?:\d+[.)]{SIGNS})?(?i:For the person)')
 # The checks of an attack of the plan. Only their lines count at the tests question.
 PLAN_CHECKS = ('check_attack', 'check_attack_2', 'check_attack_3', 'check_fresh_attack')
 
