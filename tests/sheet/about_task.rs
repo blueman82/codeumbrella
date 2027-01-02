@@ -3,8 +3,11 @@
 //! after a second attack. The checker of words is simulated. No worker, no
 //! network.
 //!
-//! The last part is about one more such line. It has the numbers of the new
+//! The next part is about one more such line. It has the numbers of the new
 //! steps of the plan, from the logs of the ended runs.
+//!
+//! The last two parts are about the fresh look after its correction, and about
+//! a worker line that looks like the line with the numbers.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -484,4 +487,298 @@ fn a_run_that_is_not_readable_shows_in_the_line() {
     let line = numbers(THIRTY);
     let want = format!("no fault\n{line} Not read: 2 runs.");
     assert_eq!(shown(&dir), want);
+}
+
+// ---------------------------------------------------------------------
+// The fresh look after its correction
+// ---------------------------------------------------------------------
+
+/// The texts of the fresh look and of its check at the tests question.
+const FRESH_TEXTS: &str = "fresh_attack (bad): one fault\ncheck_fresh_attack (bad): confirmed";
+
+/// The log of a bad fresh look, its bad check and its correction. Then comes
+/// the attack of that correction, with the result `close`.
+fn after_the_fix(fresh: &str, check: &str, close: (bool, &str)) -> String {
+    let mut log = entry(FIRST, true, "no fault");
+    log += &entry("check_attack", true, "no problem");
+    log += &entry("before_fresh_attack", true, "no result");
+    log += &entry("fresh_attack", false, fresh);
+    log += &entry("check_fresh_attack", false, check);
+    log += &entry("correct_plan_4", true, "corrected");
+    log += &entry("attack_plan_5", close.0, close.1);
+    log
+}
+
+#[test]
+fn after_its_correction_the_fresh_look_and_its_check_show() {
+    for (ok, said, head) in [
+        (true, "no fault", "no fault"),
+        (false, "a fault", "Bad last attack: a fault"),
+        (false, "No result: x", "Bad last attack: No result: x"),
+    ] {
+        let log = after_the_fix("one fault", "confirmed", (ok, said));
+        let want = format!("{head}\n{FRESH_TEXTS}");
+        assert_eq!(result_for(&log, &[]), want, "{ok} {said:?}");
+    }
+}
+
+/// The chat and `required_checks` look at the first lines.
+#[test]
+fn a_cut_fresh_look_shows_first_after_its_correction_too() {
+    let fresh = "Not complete: a\none fault";
+    let check = "Not complete: b\nconfirmed";
+    let log = after_the_fix(fresh, check, (true, "no fault"));
+    let cuts = "Not complete: a\nNot complete: b";
+    let want = format!("{cuts}\nno fault\n{FRESH_TEXTS}");
+    assert_eq!(result_for(&log, &[]), want);
+}
+
+/// In a goal, a correction of the words starts the last attack again. The log
+/// can also have the line of an error before the fresh look.
+#[test]
+fn a_repeated_last_attack_keeps_one_text_of_the_fresh_look() {
+    let mut log = entry("fresh_attack", false, "Step fresh_attack: old error");
+    log += &after_the_fix("one fault", "confirmed", (true, "old text"));
+    log += &entry(STEP, false, "1 violations");
+    log += &entry("correct_words", true, "corrected");
+    log += &entry(STEP, true, "old text");
+    log += &entry("attack_plan_5", true, "no fault");
+    let want = format!("no fault\n{FRESH_TEXTS}");
+    assert_eq!(result_for(&log, &[]), want);
+
+    // The fourth attack can start again too. Here it is bad the second time.
+    let mut log = entry("correct_plan_3", true, "corrected");
+    log += &entry("attack_plan_4", true, "old text");
+    log += &entry("fresh_attack", true, "looked");
+    log += &entry("correct_words", true, "corrected");
+    log += &entry("attack_plan_4", false, "a fault");
+    let want = "Bad last attack: a fault\nfresh_attack (good): looked";
+    assert_eq!(result_for(&log, &[]), want);
+}
+
+/// Each of these planner steps makes a plan that gets its own fresh look.
+#[test]
+fn a_fresh_look_at_an_earlier_plan_does_not_show() {
+    let log = after_the_fix("one fault", "confirmed", (true, "no fault"));
+    let want = format!("no fault\n{FRESH_TEXTS}");
+    assert_eq!(result_for(&log, &[]), want);
+    for (fix, attack) in [
+        ("plan", FIRST),
+        ("correct_plan", "attack_plan_2"),
+        ("correct_plan_2", "attack_plan_3"),
+        ("correct_plan_3", "attack_plan_4"),
+    ] {
+        let mut log = log.clone() + &entry(fix, true, "corrected");
+        log += &entry(attack, true, "looked");
+        assert_eq!(result_for(&log, &[]), "looked", "{fix}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// A worker line that looks like the line with the numbers
+// ---------------------------------------------------------------------
+
+/// A text with a copy of the line with the numbers as its second line.
+fn copied() -> (String, String) {
+    let line = numbers([31, 0, 0, 0, 0, 0]);
+    (format!("a fault\n{line}\nb"), line)
+}
+
+/// The steps that can be the last one before this step. `plan` is the last one
+/// in a sheet with no attack.
+const LAST: [&str; 5] = [
+    "plan",
+    "attack_plan_2",
+    "attack_plan_3",
+    "attack_plan_4",
+    "attack_plan_5",
+];
+
+#[test]
+fn a_line_about_the_task_of_the_last_step_gets_the_name_of_the_step() {
+    let (said, line) = copied();
+    for step in LAST {
+        let log = entry(FIRST, true, LINE) + &entry(step, true, &said);
+        let want = format!("{LINE}\na fault\n{step}: {line}\nb");
+        assert_eq!(result_for(&log, &[]), want);
+    }
+}
+
+#[test]
+fn a_line_about_the_task_of_a_check_or_a_fresh_look_gets_a_name() {
+    let (said, line) = copied();
+    let mut log = entry(FIRST, true, "no fault");
+    let mut want = vec!["no fault".to_owned()];
+    for step in ["check_attack", "fresh_attack", "check_fresh_attack"] {
+        log += &entry(step, true, &said);
+        want.push(format!("{step} (good): a fault\n{step}: {line}\nb"));
+    }
+    assert_eq!(result_for(&log, &[]), want.join("\n"));
+
+    for round in ["_2", "_3"] {
+        let (attack, check) = (format!("{FIRST}{round}"), format!("check_attack{round}"));
+        let log = entry(&attack, true, "no fault") + &entry(&check, true, &said);
+        let want = format!("no fault\n{check} (good): a fault\n{check}: {line}\nb");
+        assert_eq!(result_for(&log, &[]), want);
+    }
+
+    // The same is correct after the correction of the fresh look.
+    let log = after_the_fix(&said, &said, (true, &said));
+    let want = [
+        format!("a fault\nattack_plan_5: {line}\nb"),
+        format!("fresh_attack (bad): a fault\nfresh_attack: {line}\nb"),
+        format!("check_fresh_attack (bad): a fault\ncheck_fresh_attack: {line}\nb"),
+    ];
+    assert_eq!(result_for(&log, &[]), want.join("\n"));
+}
+
+/// The log of an attack with two attackers. The second one is bad.
+fn fan(round: &str, risks: &str, tests: &str) -> String {
+    let one = format!("attack_risks{round}");
+    let two = format!("attack_tests{round}");
+    let report = format!("{one} (good): {risks}\n{two} (bad): {tests}\n");
+    let mut log = entry(&one, true, risks);
+    log += &entry(&two, false, tests);
+    log += &entry(&format!("{FIRST}{round}"), false, &report);
+    log
+}
+
+/// The first line of a good attacker has no step name in front of it.
+#[test]
+fn a_line_about_the_task_of_one_of_two_attackers_gets_its_name() {
+    let line = numbers([31, 0, 0, 0, 0, 0]);
+    let risks = format!("{line}\na");
+    let tests = format!("{line}\n{line}");
+    for round in ["_2", "_3"] {
+        let want = [
+            format!("attack_risks{round}: {line}\na"),
+            format!("attack_tests{round} (bad): {line}"),
+            format!("attack_tests{round}: {line}"),
+        ];
+        let log = fan(round, &risks, &tests);
+        assert_eq!(result_for(&log, &[]), want.join("\n"));
+    }
+}
+
+/// A fan with other part names shows its full report. The text is data, so no
+/// shell runs a part of it.
+#[test]
+fn a_line_about_the_task_in_a_full_report_gets_the_name_of_the_fan() {
+    let line = "About the task: 5%s \\n $(touch hacked) `touch hacked`";
+    let report = format!("more (good): a\n{line}\n");
+    let log = entry(FIRST, true, "a") + &entry("attack_plan_2", true, &report);
+    let want = format!("more (good): a\nattack_plan_2: {line}");
+    assert_eq!(result_for(&log, &[]), want);
+}
+
+#[test]
+fn a_line_that_has_a_name_or_a_sign_gets_no_second_name() {
+    for (ok, said, want) in [
+        (
+            true,
+            "Not complete: a\nAbout the task: b",
+            "Not complete: a\nattack_plan_4: About the task: b",
+        ),
+        (
+            false,
+            "About the task: a\nAbout the task: b",
+            "Bad last attack: About the task: a\nattack_plan_4: About the task: b",
+        ),
+    ] {
+        let log = entry("attack_plan_4", ok, said);
+        assert_eq!(result_for(&log, &[]), want);
+    }
+}
+
+/// Signs, spaces and capitals do not hide the start of such a line.
+#[test]
+fn a_changed_start_gets_the_name_too_and_a_different_line_stays() {
+    for line in [
+        " About the task: x",
+        "\tabout THE task : x",
+        "**About the task:** x",
+        "**About the task**: x",
+        "> About  the task: x",
+        "\u{200b}About\u{a0}the task: x",
+        "\rAbout the task:x",
+    ] {
+        let said = format!("b\n{line}");
+        let log = entry("attack_plan_4", true, &said);
+        let want = format!("b\nattack_plan_4: {line}");
+        assert_eq!(result_for(&log, &[]), want, "{line:?}");
+    }
+    for line in [
+        "See About the task: x",
+        "About the tasks: x",
+        "About the task x",
+    ] {
+        let said = format!("b\n{line}");
+        let log = entry("attack_plan_4", true, &said);
+        assert_eq!(result_for(&log, &[]), said, "{line:?}");
+    }
+}
+
+/// A terminal does not show the letters of such a code. So the person sees the
+/// line as if it starts with these words.
+#[test]
+fn a_terminal_code_does_not_hide_the_start_of_the_line() {
+    for line in [
+        "\u{1b}[1mAbout the task: x",
+        "\u{1b}[1;31mAbout \u{1b}[0mthe task\u{1b}[0m: x",
+        "\u{9b}1mAbout the task: x",
+        "\u{1b}]0;a title\u{7}About the task: x",
+        "\u{1b}P1q\u{1b}\\About the task: x",
+        "\u{1b}(BAbout the task: x",
+        "\u{1b}cAbout the task: x",
+    ] {
+        let said = format!("b\n{line}");
+        let log = entry("attack_plan_4", true, &said);
+        let want = format!("b\nattack_plan_4: {line}");
+        assert_eq!(result_for(&log, &[]), want, "{line:?}");
+    }
+    for line in ["\u{1b}[1mSee About the task: x", "mAbout the task: x"] {
+        let said = format!("b\n{line}");
+        let log = entry("attack_plan_4", true, &said);
+        assert_eq!(result_for(&log, &[]), said, "{line:?}");
+    }
+}
+
+/// The first attack keeps each of its lines as it is, also a line that the step
+/// does not move. Its check gets the name.
+#[test]
+fn the_lines_of_the_first_attack_get_no_name() {
+    let body = format!("one fault\n About the task: y\n{END}");
+    let first = format!("{body}\n{LINE}");
+    let check = entry("check_attack", true, &format!("no problem\n{LINE}"));
+    let after = format!("check_attack (good): no problem\ncheck_attack: {LINE}");
+
+    let log = entry(FIRST, true, &first) + &check;
+    let want = format!("{LINE}\n{body}\n{after}");
+    assert_eq!(result_for(&log, &[]), want);
+
+    let log = fan("", &first, "a fault") + &check;
+    let want = format!("{LINE}\n{body}\nattack_tests (bad): a fault\n{after}");
+    assert_eq!(result_for(&log, &[]), want);
+}
+
+/// The fresh attacker copies the line with the numbers two times. Only the line
+/// of the factory starts with these words, and it comes last.
+#[test]
+fn only_the_line_of_the_factory_has_no_name() {
+    let dir = project(30);
+    let place = dir.join(".codeumbrella/runs/run-1");
+    fs::create_dir_all(&place).expect("make the run");
+    let state = json!({"status": "Running"}).to_string();
+    fs::write(place.join("state.json"), state).expect("state");
+
+    let line = numbers([31, 0, 0, 0, 0, 0]);
+    let said = format!("{line}\n{line}");
+    let log = entry(FIRST, true, "no fault") + &entry("fresh_attack", true, &said);
+    let want = [
+        "no fault".to_owned(),
+        format!("fresh_attack (good): {line}"),
+        format!("fresh_attack: {line}"),
+        numbers(THIRTY),
+    ];
+    assert_eq!(result_in(&dir, &log, &[]), want.join("\n"));
 }

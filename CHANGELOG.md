@@ -8,6 +8,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The tests question shows the last result of `fresh_attack` and its check, also after its correction. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
+- A line `For the person:` of a checker of an attack holds each automatic yes. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
+- A worker line that looks like `About the task:` gets its step name before it. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
+
+## [0.46.0] - 2027-01-02
+
+### Fixed
+
 - The line about the new steps of the plan tells claimed and incorrect faults apart. Run `./install.sh`, and then `codeumbrella init --update`.
 
 ## [0.45.0] - 2027-01-02
@@ -2061,7 +2069,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.45.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.46.0...master
+
+[0.46.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.46.0
 
 [0.45.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.45.0
 

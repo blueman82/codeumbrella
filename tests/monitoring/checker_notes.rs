@@ -1,6 +1,9 @@
 //! Tests of the notes of the checkers for the person, in the question of
 //! Hollis at `approval`. No worker, no AI and no network.
 //!
+//! The last test is about the tests question, where only a check of an attack
+//! counts.
+//!
 //! With no `python3`, a test prints one line and ends good. But with the
 //! value `CI` in the environment, it is bad.
 
@@ -139,6 +142,39 @@ read, sent, told = order(2, note, did('check_safety', 'All is good.'))
 assert not read and not sent and 'waits for you' in told, told
 ";
 
+/// This comes after `ORDER`. Each run now waits at the tests question. The
+/// second check of a step has no note, and the question still has the first
+/// one. A line of a different step gives no reason to wait there.
+const AT_TESTS: &str = r"
+at_approval = run
+def run(n, *log):
+    key = at_approval(n, *log)
+    path = f'{shop}/.codeumbrella/runs/run-{n}/state.json'
+    state = dict(task='Make it', status='Waiting', at='look_at_tests')
+    write(path, json.dumps(dict(state, since=at, note='No problem.')))
+    return key
+
+line = 'Good.\n\nFor the person: The gate is wider.'
+checks = ['check_attack', 'check_attack_2', 'check_attack_3']
+for n, step in enumerate([*checks, 'check_fresh_attack']):
+    log = [did(step, line), did(step, 'All is good.')]
+    shown, wait = asked(10 + n, *log)
+    assert step + ': For the person: The gate is wider.' in shown, shown
+    assert len(wait) == 1, (step, wait)
+    read, sent, told = order(20 + n, *log)
+    assert not read and not sent and 'waits for you' in told, told
+
+part = 'Good. I write no line `For the person:`.'
+logs = [
+    did('check_attack', part),
+    did('check_safety', line),
+    did('attack_risks', line),
+]
+for n, entry in enumerate(logs):
+    read, sent, told = order(30 + n, entry)
+    assert read and sent and 'got a yes' in told, (entry, told)
+";
+
 /// Runs a script of this file with `python3`.
 fn python(script: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -181,4 +217,11 @@ fn a_usual_report_gives_no_reason_to_wait() {
 #[test]
 fn an_order_gives_no_yes_while_a_note_is_there() {
     python(ORDER);
+}
+
+/// This is a wall. The line of a check of an attack also holds the order at
+/// the tests question.
+#[test]
+fn an_order_gives_no_yes_to_the_tests_after_a_note_about_the_attack() {
+    python(&format!("{ORDER}{AT_TESTS}"));
 }
