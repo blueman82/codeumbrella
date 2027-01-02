@@ -16,12 +16,18 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 40] = [
+const ON_BAD: [(&str, &str); 46] = [
     ("test_before", "test_before"),
-    ("attack_plan", "correct_plan"),
-    ("attack_plan_2", "correct_plan_2"),
-    ("attack_plan_3", "correct_plan_3"),
+    ("attack_plan", "check_attack"),
+    ("check_attack", "correct_plan"),
+    ("attack_plan_2", "check_attack_2"),
+    ("check_attack_2", "correct_plan_2"),
+    ("attack_plan_3", "check_attack_3"),
+    ("check_attack_3", "correct_plan_3"),
     ("attack_plan_4", "ste_check_plan"),
+    ("fresh_attack", "check_fresh_attack"),
+    ("check_fresh_attack", "correct_plan_4"),
+    ("attack_plan_5", "ste_check_plan"),
     ("ste_check_plan", "correct_words"),
     ("required_checks", "plan"),
     ("look_at_tests", "plan"),
@@ -60,7 +66,7 @@ const ON_BAD: [(&str, &str); 40] = [
 ];
 
 /// Each step of the default sheet with a `max_tries` line, and its number.
-const MAX_TRIES: [(&str, u32); 24] = [
+const MAX_TRIES: [(&str, u32); 29] = [
     ("test_before", 2),
     ("plan", 3),
     ("build", 6),
@@ -68,6 +74,11 @@ const MAX_TRIES: [(&str, u32); 24] = [
     ("correct_plan", 3),
     ("correct_plan_2", 3),
     ("correct_plan_3", 3),
+    ("correct_plan_4", 3),
+    ("check_attack", 100),
+    ("check_attack_2", 100),
+    ("check_attack_3", 100),
+    ("check_fresh_attack", 100),
     ("ste_check_plan", 100),
     ("correct_words", 3),
     ("repair", 3),

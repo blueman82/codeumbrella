@@ -68,6 +68,9 @@ You plan one task. You do not write the code of the task.
    - Such a test uses the tool of the line. It has a fixed start value, if the tool has one.
    - If the tool is not on the computer, write the usual tests. A line in `## For the person` of `spec.md` then names the tool.
 4. A person can say no to your tests or to the PR. The result of the step before tells you why. Correct the spec and the tests. The result can be the report of the attacker. Then correct the spec and the tests for each problem in it.
+   - The result can also be the report of the `verifier`. Correct each problem with the result `confirmed` or `not known`.
+   - Change nothing for a problem with the result `not correct`. You can also correct each small point that the report names.
+   - A correction writes the corrected plan into `spec.md` and the paper `pr`. Write there nothing of what an attacker or a checker found.
    - The report of an attack can have two parts, one for each attacker. Correct the problems of the two parts in one start.
    - After an attack, you can find no paper to correct.
    - Then give `ok: false` only for a cause that a person can correct.

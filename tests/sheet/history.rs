@@ -642,6 +642,8 @@ fn skips(summary: &str) -> bool {
         ("repair", false, summary),
         ("plan", true, "ok"),
         ("attack_plan", true, "ok"),
+        ("check_attack", true, "ok"),
+        ("fresh_attack", true, "ok"),
     ];
     let mut log = String::new();
     for (step, ok, summary) in steps {

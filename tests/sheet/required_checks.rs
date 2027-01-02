@@ -1141,6 +1141,8 @@ fn skip_if_does_not_count_the_lines_of_the_step() {
         entry("build", false, &bad),
         entry("plan", true, "planned"),
         entry("attack_plan", true, "looked"),
+        entry("check_attack", true, "looked"),
+        entry("fresh_attack", true, "looked"),
         entry("ste_check_plan", true, "looked"),
         entry(STEP, true, GOOD_LINE),
     ];
@@ -1154,6 +1156,8 @@ fn skip_if_does_not_count_the_lines_of_the_step() {
     log.push(entry(STEP, false, ACCEPTED));
     log.push(entry("plan", true, "planned"));
     log.push(entry("attack_plan", true, "looked"));
+    log.push(entry("check_attack", true, "looked"));
+    log.push(entry("fresh_attack", true, "looked"));
     write_log(&dir, &log);
     let out = start(&dir, &skip);
     assert!(!out.status.success(), "{out:?}");
@@ -1274,7 +1278,16 @@ fn with_the_step_off_the_path_of_a_run_is_as_today() {
     let run = go(&dir, &quiet_sheet(), &worker);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(worker.steps(), ["test_before", "plan", "attack_risks"]);
+    assert_eq!(
+        worker.steps(),
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
+        ]
+    );
     assert!(!run.state.results.contains_key(STEP));
     assert!(!dir.join("starts.txt").exists());
 }

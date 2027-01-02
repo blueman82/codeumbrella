@@ -957,8 +957,6 @@ steps:
 
   # An attacker looks for the weak points of the spec and the tests. It
   # writes only in a scratch folder in the temp folder of the computer.
-  # A bad result goes to the planner, who corrects the plan.
-  # Then the attacker looks again.
   #
   # The first three attacks are fans of two attackers. `attack_risks` and
   # `attack_tests` divide the methods and checks, as `roles/attacker.md`
@@ -966,16 +964,27 @@ steps:
   # of them makes the attack bad. An error or a time limit of one of them
   # stops the run. `resume` then starts only each attacker with no result.
   #
-  # There are 4 attacks at the maximum for each plan. The last one,
-  # `attack_plan_4`, comes after the last correction. It looks only at what
-  # that correction changed, and at the problems of the attack before it.
-  # A bad result of it starts no correction, so you see it at the tests
-  # question. An error or its time limit gives such a result too.
+  # After each of these attacks, the role `verifier` examines its result. A bad
+  # result of the check goes to the planner. Then the attacker looks again.
+  # After a good check, the fresh attacker examines the plan. Its bad result
+  # gets a check and one correction, and then `attack_plan_5` looks at that.
   #
-  # The steps go in one line, with no path back. Thus the two workers
-  # cannot go in a circle.
-  # For a faster run, remove the four attacks, their parts and the three
-  # correction steps. Then set `next` of `plan` to `ste_check_plan`.
+  # `attack_plan_4` comes after the third correction, and `attack_plan_5` after
+  # the correction of the fresh look. Each one looks only at what that
+  # correction changed, and at the open problems. A bad result of one starts no
+  # correction, so you see it at the tests question. An error or its time limit
+  # gives such a result too. After a bad `attack_plan_4`, no fresh look comes.
+  #
+  # A plan gets 6 attacks at the maximum, with the fresh look. The steps go in
+  # one line, with no path back. Thus the workers cannot go in a circle.
+  #
+  # For a faster run, remove the checks. Then the `on_bad` line of each attack
+  # and of `fresh_attack` names its correction step. Its `next` line names the
+  # step after the check. You can also remove `before_fresh_attack`,
+  # `fresh_attack`, `correct_plan_4` and `attack_plan_5`. Then change each
+  # `next: before_fresh_attack` to `next: ste_check_plan`. Without these steps,
+  # the command `skip_if` of `look_at_tests` always gives the question. Also
+  # remove the name of each removed step from both `reset_tries` lists.
   #
   # One check of the attacker uses the code from before the build. It looks for
   # a paper test that is good before the code is written. For this check, the
@@ -992,15 +1001,16 @@ steps:
   # The attacker builds the tests and runs only the new, changed and bad ones.
   # `check_tests` runs the full test command one time after the build.
   # A run of a goal, or a run with `look_at_tests: false` in `ask_person`, can
-  # start the last attack step again, 3 more times at the maximum. It does this
-  # only if the plan changed after that attack. A bad result of the last attack
-  # alone changes no plan.
+  # start the last attacks again, 3 more times at the maximum. It does this
+  # only if the plan changed after an attack. With checks or a fresh look, it
+  # then starts the first attack after the change before the last attack. A bad
+  # result of the last attack alone changes no plan.
   attack_plan:
     type: fan
     role: attacker
     fan: [attack_risks, attack_tests]
-    on_bad: correct_plan
-    next: ste_check_plan
+    on_bad: check_attack
+    next: check_attack
 
   attack_risks:
     role: attacker
@@ -1016,6 +1026,16 @@ steps:
     effort: medium
     reads: [spec, tests, pr]
 
+  check_attack:
+    role: verifier
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
+    max_tries: 100
+    on_bad: correct_plan
+    next: before_fresh_attack
+
   correct_plan:
     role: planner
     provider: claude
@@ -1029,8 +1049,8 @@ steps:
     type: fan
     role: attacker
     fan: [attack_risks_2, attack_tests_2]
-    on_bad: correct_plan_2
-    next: ste_check_plan
+    on_bad: check_attack_2
+    next: check_attack_2
 
   attack_risks_2:
     role: attacker
@@ -1046,6 +1066,16 @@ steps:
     effort: medium
     reads: [spec, tests, pr]
 
+  check_attack_2:
+    role: verifier
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
+    max_tries: 100
+    on_bad: correct_plan_2
+    next: before_fresh_attack
+
   correct_plan_2:
     role: planner
     provider: claude
@@ -1059,8 +1089,8 @@ steps:
     type: fan
     role: attacker
     fan: [attack_risks_3, attack_tests_3]
-    on_bad: correct_plan_3
-    next: ste_check_plan
+    on_bad: check_attack_3
+    next: check_attack_3
 
   attack_risks_3:
     role: attacker
@@ -1075,6 +1105,16 @@ steps:
     model: opus
     effort: medium
     reads: [spec, tests, pr]
+
+  check_attack_3:
+    role: verifier
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
+    max_tries: 100
+    on_bad: correct_plan_3
+    next: before_fresh_attack
 
   correct_plan_3:
     role: planner
@@ -1093,6 +1133,56 @@ steps:
     reads: [spec, tests, pr]
     error_is_bad: true
     on_bad: ste_check_plan
+    next: before_fresh_attack
+
+  # No AI. The supervisor gives each worker the result of the step before. So
+  # the fresh attacker gets only this text, and no result of an attack.
+  before_fresh_attack:
+    type: command
+    run:
+      - [echo, "No result of an earlier step is here. Examine the plan as a new one."]
+    next: fresh_attack
+
+  # One fresh attacker examines the plan after the last good attack, one time
+  # for each plan. It looks only for serious faults.
+  fresh_attack:
+    role: attacker
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
+    on_bad: check_fresh_attack
+    next: ste_check_plan
+
+  check_fresh_attack:
+    role: verifier
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
+    max_tries: 100
+    on_bad: correct_plan_4
+    next: ste_check_plan
+
+  correct_plan_4:
+    role: planner
+    provider: claude
+    model: opus
+    effort: medium
+    writes: [spec, tests, pr]
+    max_tries: 3
+    next: attack_plan_5
+
+  # It looks only at the correction of the fresh look. Each result of it goes
+  # to the tests question, so the attacks have an end.
+  attack_plan_5:
+    role: attacker
+    provider: claude
+    model: sonnet
+    effort: medium
+    reads: [spec, tests, pr]
+    error_is_bad: true
+    on_bad: ste_check_plan
     next: ste_check_plan
 
   # No AI. This step runs the command of the `ste` line on `spec.md` of the
@@ -1103,6 +1193,17 @@ steps:
   # text. A checker that cannot run gives a line `not checked:`, not a bad
   # result. A good result has the result of the last attack. Thus you see that
   # result at the tests question.
+  #
+  # After that text come the results of its check, of `fresh_attack` and of
+  # `check_fresh_attack`. The step uses only lines after that attack and after
+  # the last planner step. Each such text starts with its step name and
+  # `(good): ` or `(bad): `. A first line `Not complete:` of one of them moves
+  # to the start of the full text.
+  #
+  # From the 30th ended run with these steps, a last line `About the task: `
+  # gives two numbers. They are the serious faults of `fresh_attack`, and the
+  # problems that a check called not correct or changed in weight. The file
+  # `.codeumbrella/plan-team.decided` ends that line.
   #
   # After a fan of two attackers, the step takes the text of each attacker
   # from its last log line. After an error and `resume`, the line of the
@@ -1120,8 +1221,8 @@ steps:
   # the good result starts with that output, before the result of the attack.
   # After your answer at the tests question, that output does not show again.
   #
-  # After a bad result of `attack_plan_4`, the text of that attack starts with
-  # `Bad last attack: `. A first line `Not complete:` stays the first line, and
+  # After a bad result of `attack_plan_4` or `attack_plan_5`, the text of that
+  # attack starts with `Bad last attack: `. A first line `Not complete:` stays the first line, and
   # these words come after it. If the step cannot read `log.jsonl`, its result
   # starts with a line `not checked:`.
   #
@@ -1170,7 +1271,26 @@ steps:
               elif $l.step == "look_for_outdated_test" and $l.ok
                 and ($l.summary | startswith("Merged commit: ")) then $l.summary
               else . end)) as $facts
-            | map(select(.step != "ste_check_plan" and .step != "correct_words")) | last
+            # The last step. The check and the fresh look come after it.
+            | [to_entries[] | select(.value.step // ""
+                | test("^(ste_check_plan|correct_words|before_fresh_attack|fresh_attack|check_fresh_attack|check_attack(_[23])?)$")
+                | not)] | last as $at
+            # The results after the last attack and after the last planner.
+            | (if ($at.value.step // "" | test("^attack_plan(_[2-5])?$")) then
+                 ([$at.key, ($log | to_entries | map(select(.value.step // ""
+                    | test("^(plan|correct_plan(_[2-4])?)$")) | .key) | last // -1)] | max) as $from
+                 | $log[$from + 1:] as $after
+                 | [["check_attack", "check_attack_2", "check_attack_3"], ["fresh_attack"],
+                    ["check_fresh_attack"]]
+                 | map(. as $names
+                     | $after | map(select(.step as $s | $names | index($s))) | last // empty)
+               else [] end) as $more
+            | [$more[] | text | select(.[0] | part) | .[0]] as $later_cuts
+            | [$more[] | . as $m
+                | text | (if .[0] | part then .[1:] else . end)
+                | "\($m.step) (\(if $m.ok then "good" else "bad" end)): \(.[0] // "")", .[1:][]]
+              as $later
+            | $at.value
             | . as $step
             | (if (.step // "" | test("^attack_plan(_[23])?$")) then attackers($log; .step)
                else null end) as $two
@@ -1186,7 +1306,7 @@ steps:
                  (.summary // "") as $raw
                  | (if .step != "attack_plan" then $raw else $raw | split("\n")
                     | map(select(about | not)) | join("\n") end) as $said
-                 | (if .step != "attack_plan_4" or .ok then $said
+                 | (if (.step // "" | test("^attack_plan_[45]$") | not) or .ok then $said
                     elif $said | part then
                       $said | split("\n") | .[0] + "\n" + bad + (.[1:] | join("\n"))
                     else bad + $said end) as $result
@@ -1195,10 +1315,48 @@ steps:
                  | (if ($lines[$n] // "") | startswith(bad) then $n + 1 else $n end) as $n
                  | [$lines[:$n], $lines[$n:]]
                end) as [$head, $rest]
-            | [$facts, ($head + $about + $rest | join("\n"))]
+            | [$facts, ($head + $later_cuts + $about + $rest + $later | join("\n"))]
             | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
             before='not checked: the result of the attack (cannot read log.jsonl)'
-          if [ $# -eq 0 ]; then printf '%s\n' "$before"; exit 0; fi
+          # The two numbers of the check and of the fresh look, from each ended
+          # run with these steps.
+          numbers() (
+            [ ! -e .codeumbrella/plan-team.decided ] || exit 0
+            set +f
+            runs=0 serious=0 changed=0 unread=0
+            steps='check_attack(_[23])?|fresh_attack|check_fresh_attack'
+            for d in .codeumbrella/runs/*/; do
+              state=$(jq -er .status "$d/state.json" 2>/dev/null) || state=
+              case $state in Done | Stopped | '') ;; *) continue ;; esac
+              found=
+              [ -z "$state" ] || found=$(jq -rs --arg steps "^($steps)\$" '
+                def counts($re): [.summary | strings | split("\n")[] | capture($re)];
+                [.[] | select(.step // "" | test($steps))] as $new
+                | if $new == [] then "" else
+                    [$new[] | select(.step == "fresh_attack")
+                     | counts("^Fresh attack: serious (?<n>[0-9]{1,6}), small [0-9]+\\s*$")[].n
+                     | tonumber] as $serious
+                    | [$new[] | select(.step != "fresh_attack")
+                       | counts("^Attack check: confirmed [0-9]+, not correct (?<n>[0-9]{1,6}), not known [0-9]+, changed weight (?<w>[0-9]{1,6})\\s*$")[]
+                       | (.n, .w) | tonumber] as $changed
+                    | "\($serious | add // 0) \($changed | add // 0)"
+                  end' "$d/log.jsonl" 2>/dev/null) || state=
+              if [ -z "$state" ]; then
+                ! jq -rR 'fromjson? | objects | .step | strings' "$d/log.jsonl" 2>/dev/null |
+                  grep -Eqx "$steps" || unread=$((unread + 1))
+              elif [ -n "$found" ]; then
+                runs=$((runs + 1))
+                serious=$((serious + ${found% *}))
+                changed=$((changed + ${found#* }))
+              fi
+            done
+            [ "$runs" -ge 30 ] || exit 0
+            printf 'About the task: information from %s ended runs. The fresh attacker found %s serious faults. The checker called %s problems not correct or changed their weight. You decide if these steps stay. To end this line, make the file .codeumbrella/plan-team.decided.' \
+              "$runs" "$serious" "$changed"
+            [ "$unread" = 0 ] || printf ' Not read: %s runs.' "$unread"
+            printf '\n'
+          )
+          if [ $# -eq 0 ]; then printf '%s\n' "$before"; numbers; exit 0; fi
           nl=$(printf '\nx'); nl=${nl%x}
           names=
           for top in spec tests; do
@@ -1238,6 +1396,7 @@ steps:
           done
           [ -z "$bad" ] || { printf '%s\n' "$bad" >&2; exit 1; }
           printf '%s%s\n' "$before" "$checked"
+          numbers
         - sh
         - "{ste}"
     max_tries: 100
@@ -1247,8 +1406,8 @@ steps:
   # A planner corrects only the sentences that the check named, and keeps the
   # meaning of each one. In a usual run, the attacker does not look again by
   # default. In a run of a goal, and with `look_at_tests: false` in
-  # `ask_person`, the supervisor starts the last attack step again. Then the
-  # check runs again. A try counts only for a violation that came before,
+  # `ask_person`, the supervisor starts the attacks again, as the comment of
+  # `attack_plan` tells. Then the check runs again. A try counts only for a violation that came before,
   # as the comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
@@ -1552,8 +1711,8 @@ steps:
   #
   # With the line `skip_if`, the question can stay away. A bad build or a
   # bad repair named a paper test, and the planner corrected only that test.
-  # The first attack of the correction was good and complete. The spec did not
-  # change. The commands compare the papers with the copy that `mark` made.
+  # The first attack of the correction, its check and the fresh look were good
+  # and complete. The spec did not change. The commands compare the papers with the copy that `mark` made.
   # On each doubt or error, the question comes.
   #
   # The question also comes if a merge came into the run branch after your
@@ -1570,6 +1729,11 @@ steps:
       - correct_plan
       - correct_plan_2
       - correct_plan_3
+      - correct_plan_4
+      - check_attack
+      - check_attack_2
+      - check_attack_3
+      - check_fresh_attack
       - correct_words
       - build
       - check_no
@@ -1597,22 +1761,28 @@ steps:
           p=$r/papers
           [ -d "$a/spec" ]
           [ -d "$a/tests" ]
-          # The last three lines: a bad builder, a good plan, a good attack.
-          # The lines of `ste_check_plan`, `required_checks` and the two
-          # attackers of a fan do not count.
+          # The last five lines: a bad builder, a good plan, a good attack, a
+          # good check and a good fresh look. The lines of `ste_check_plan`,
+          # `required_checks`, `before_fresh_attack` and the two attackers of a
+          # fan do not count.
           # A line of `look_for_outdated_test` counts only with an accepted
           # proof.
           all=$(jq -c 'select(.step != "ste_check_plan" and .step != "required_checks" and
+            .step != "before_fresh_attack" and
             (.step | test("^attack_(risks|tests)(_[23])?$") | not) and
             (.step != "look_for_outdated_test" or (.summary | startswith("Merged commit: "))))' "$r/log.jsonl")
-          last=$(printf '%s\n' "$all" | tail -n 3)
+          last=$(printf '%s\n' "$all" | tail -n 5)
           line() { printf '%s\n' "$last" | sed -n "$1p"; }
           step() { line "$1" | jq -r "select(.ok == $2) | .step"; }
           case $(step 1 false) in build|repair) ;; *) exit 1 ;; esac
           [ "$(step 2 true)" = plan ]
           [ "$(step 3 true)" = attack_plan ]
-          attack=$(line 3 | jq -r .summary)
-          case $attack in *"Not complete:"*) exit 1 ;; esac
+          [ "$(step 4 true)" = check_attack ]
+          [ "$(step 5 true)" = fresh_attack ]
+          for n in 3 4 5; do
+            said=$(line "$n" | jq -r .summary)
+            case $said in *"Not complete:"*) exit 1 ;; esac
+          done
           # No merge after the last yes.
           yes=$(cat "$a/commit")
           [ -n "$yes" ]
@@ -4733,6 +4903,11 @@ steps:
       - correct_plan
       - correct_plan_2
       - correct_plan_3
+      - correct_plan_4
+      - check_attack
+      - check_attack_2
+      - check_attack_3
+      - check_fresh_attack
       - correct_words
       - build
       - check_no

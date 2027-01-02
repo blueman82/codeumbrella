@@ -279,6 +279,8 @@ impl Worker for Planner {
                 }
             }
             "attack_tests" | "attack_risks_2" | "attack_tests_2" => result = (true, "looked"),
+            // A check gives the result of the attack before it.
+            "check_attack" => result.0 = job.before.is_none_or(|b| b.ok),
             "correct_plan" if self.fix_b => fs::write(papers.join("tests/tests/b.rs"), "b2")?,
             _ => {}
         }

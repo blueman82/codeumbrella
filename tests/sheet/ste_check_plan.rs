@@ -24,12 +24,7 @@ const STEP: &str = "ste_check_plan";
 const FIX: &str = "correct_words";
 
 /// The steps that go to the new step.
-const BEFORE: [&str; 4] = [
-    "attack_plan",
-    "attack_plan_2",
-    "attack_plan_3",
-    "attack_plan_4",
-];
+const BEFORE: [&str; 3] = ["fresh_attack", "check_fresh_attack", "attack_plan_5"];
 
 /// A simulated checker. It writes its words into `calls.txt` of its
 /// folder. Its result comes from the words of the file.
@@ -163,7 +158,9 @@ impl Worker for Sim {
         } else if job.step.starts_with("attack") {
             summary = "looked";
         }
-        let ok = !(self.bad_first && job.step == "attack_risks");
+        // A check gives the result of the attack before it.
+        let first = ["attack_risks", "check_attack"].contains(&job.step);
+        let ok = !(self.bad_first && first);
         Ok(Outcome {
             ok,
             summary: summary.to_owned(),
@@ -424,7 +421,10 @@ fn the_step_correct_words_is_a_planner_step_with_three_tries() {
 fn the_plan_tries_and_the_reset_of_the_tests_question_stay() {
     let graph = common::default_sheet();
     let plans = ["plan", "correct_plan", "correct_plan_2"];
-    for name in plans.into_iter().chain(["correct_plan_3"]) {
+    for name in plans
+        .into_iter()
+        .chain(["correct_plan_3", "correct_plan_4"])
+    {
         let step = graph.step(name).unwrap();
         assert_eq!(step.max_tries, Some(3), "{name}");
     }
@@ -448,7 +448,16 @@ fn good_papers_go_to_the_tests_question_with_the_result_of_the_attack() {
     let done = go_with(Sim::new(good, nothing), true);
     assert_eq!(done.run.state.status, Status::Waiting);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_risks"]);
+    assert_eq!(
+        done.worker.calls(),
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
+        ]
+    );
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
     let (ok, summary) = checks[0].clone();
@@ -472,8 +481,11 @@ fn a_second_attack_gives_its_own_result_to_the_check() {
         "test_before",
         "plan",
         "attack_risks",
+        "check_attack",
         "correct_plan",
         "attack_risks_2",
+        "check_attack_2",
+        "fresh_attack",
     ];
     assert_eq!(done.worker.calls(), want);
     let checks = done.checks();
@@ -492,7 +504,16 @@ fn a_second_attack_gives_its_own_result_to_the_check() {
 fn with_no_setting_the_step_is_good_and_runs_no_checker() {
     let done = go_with(Sim::new(bad_spec, nothing), false);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_risks"]);
+    assert_eq!(
+        done.worker.calls(),
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
+        ]
+    );
     assert_eq!(done.checked(), "");
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
@@ -508,7 +529,14 @@ fn a_spec_with_violations_goes_to_correct_words_and_then_to_the_check() {
     // The attacker does not look again after a correction of words.
     assert_eq!(
         done.worker.calls(),
-        ["test_before", "plan", "attack_risks", FIX]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack",
+            FIX
+        ]
     );
     let checks = done.checks();
     assert_eq!(checks.len(), 2, "{checks:?}");
@@ -534,7 +562,14 @@ fn a_paper_test_with_violations_is_named_with_its_path() {
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
     assert_eq!(
         done.worker.calls(),
-        ["test_before", "plan", "attack_risks", FIX]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack",
+            FIX
+        ]
     );
     let checks = done.checks();
     let (ok, summary) = checks[0].clone();
@@ -568,6 +603,8 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
         "test_before",
         "plan",
         "attack_risks",
+        "check_attack",
+        "fresh_attack",
         FIX,
         FIX,
         FIX,
@@ -583,7 +620,16 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
 fn not_checked_is_good_and_goes_into_the_log() {
     let done = go_with(Sim::new(nocheck_readme, nothing), true);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_risks"]);
+    assert_eq!(
+        done.worker.calls(),
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
+        ]
+    );
     let checks = done.checks();
     let (ok, summary) = checks[0].clone();
     assert!(ok, "{summary}");
@@ -722,6 +768,8 @@ fn base_log() -> Vec<String> {
         entry("build", false, "Bad test:\ntests/a.rs, line 3."),
         entry("plan", true, "done"),
         entry("attack_plan", true, "looked"),
+        entry("check_attack", true, "looked"),
+        entry("fresh_attack", true, "looked"),
     ]
 }
 
@@ -815,4 +863,42 @@ fn the_claude_planner_keeps_its_wall_against_a_shell() {
     let allow = found["permissions"]["allow"].as_array().unwrap();
     let bash = |a: &Value| a.as_str().is_some_and(|s| s.starts_with("Bash"));
     assert!(!allow.iter().any(bash), "{allow:?}");
+}
+
+// The two numbers of the new steps of the plan.
+
+/// A worker writes its counts, so a count can be too large for the shell. Such
+/// a line adds nothing, and the step does not fail.
+#[test]
+fn a_huge_count_of_a_worker_does_not_stop_the_step() {
+    let dir = folder();
+    let huge = "99999999999999999999";
+    let found = format!("Fresh attack: serious {huge}, small 0");
+    let checked = format!(
+        "Attack check: confirmed 0, not correct {huge}, not known 0, changed weight {huge}"
+    );
+    let log = [
+        entry("fresh_attack", false, &found),
+        entry("check_attack", false, &checked),
+        entry("fresh_attack", false, "Fresh attack: serious 2, small 0"),
+    ];
+    let log = log.join("\n") + "\n";
+    for n in 0..30 {
+        let run = dir.join(format!(".codeumbrella/runs/run-9{n}"));
+        fs::create_dir_all(&run).unwrap();
+        fs::write(run.join("state.json"), r#"{"status":"Done"}"#).unwrap();
+        fs::write(run.join("log.jsonl"), &log).unwrap();
+    }
+    let graph = common::default_sheet();
+    let words: Vec<String> = graph.step(STEP).unwrap().run[0]
+        .iter()
+        .filter(|word| *word != "{ste}")
+        .map(|word| word.replace("{run}", "run-1"))
+        .collect();
+    let mut command = Command::new(&words[0]);
+    let out = common::output(command.args(&words[1..]).current_dir(&dir));
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let want = "found 60 serious faults. The checker called 0 problems";
+    assert!(said.contains(want), "{said}");
 }

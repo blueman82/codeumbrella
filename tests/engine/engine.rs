@@ -130,6 +130,8 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "simplify",
             "learn",
@@ -245,6 +247,8 @@ fn a_bad_check_goes_to_repair_and_back() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "simplify",
             "learn",
@@ -322,7 +326,7 @@ fn the_repair_stops_at_its_maximum() {
     run.state.tries.remove("repair");
     run.go(&graph, &roles, &worker).unwrap();
     // The inspector looks at each of the two stops.
-    assert_eq!(worker.calls.lock().unwrap().len(), 8 + 3 * 3 + 3 * 3 + 2);
+    assert_eq!(worker.calls.lock().unwrap().len(), 10 + 3 * 3 + 3 * 3 + 2);
 }
 
 #[test]
@@ -342,8 +346,12 @@ fn a_no_from_the_person_goes_back_to_the_plan() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "plan",
-            "attack_risks"
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
         ]
     );
 }
@@ -369,6 +377,8 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "build",
             "simplify",
             "learn",
@@ -377,7 +387,9 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
             "follow_up",
             "check_follow_ups",
             "plan",
-            "attack_risks"
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
         ]
     );
     assert!(!run.state.results.contains_key("merge"));
@@ -574,8 +586,12 @@ fn a_step_can_run_again_after_its_own_try_broke_its_papers() {
             "test_before",
             "plan",
             "attack_risks",
+            "check_attack",
+            "fresh_attack",
             "plan",
-            "attack_risks"
+            "attack_risks",
+            "check_attack",
+            "fresh_attack"
         ]
     );
 }

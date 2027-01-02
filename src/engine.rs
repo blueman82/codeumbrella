@@ -2047,36 +2047,12 @@ impl Run {
         Ok(())
     }
 
-    /// The last line of the log of an attack. An attack is a fan with a part of
-    /// the role `attacker`, or a step of that role that is no fan part. `true`:
+    /// The last line of the log of an attack, as [`is_attack`] tells. `true`:
     /// a step that writes `spec` or `tests` ended after it.
     fn last_attack(&self, graph: &Graph) -> Option<(Value, bool)> {
         let lines = json_lines(&self.dir.join("log.jsonl"));
-        let step = |line: &Value| line["step"].as_str().and_then(|n| graph.steps.get(n));
-        let attacker = |s: &Step| s.role.as_deref() == Some("attacker");
-        let part = |name: &Value| {
-            let mut fans = graph.steps.values().flat_map(|s| &s.fan);
-            fans.any(|p| name == p.as_str())
-        };
-        // The line of a fan with an error has only the note of the stop.
-        let stopped = |l: &Value| {
-            let note = format!("Step {}: ", l["step"].as_str().unwrap_or_default());
-            l["summary"].as_str().is_some_and(|t| t.starts_with(&note))
-        };
-        let is_attack = |l: &Value| {
-            step(l).is_some_and(|s| match s.kind {
-                Kind::Fan => {
-                    let mut parts = s.fan.iter().filter_map(|p| graph.steps.get(p));
-                    !stopped(l) && parts.any(attacker)
-                }
-                _ => attacker(s) && !part(&l["step"]),
-            })
-        };
-        let at = lines.iter().rposition(is_attack)?;
-        let writes = |l: &Value| {
-            step(l).is_some_and(|s| s.writes.iter().any(|w| w == "spec" || w == "tests"))
-        };
-        let changed = lines[at + 1..].iter().any(writes);
+        let at = lines.iter().rposition(|l| attack_line(graph, l))?;
+        let changed = lines[at + 1..].iter().any(|l| writes_plan(graph, l));
         Some((lines[at].clone(), changed))
     }
 
@@ -2091,24 +2067,49 @@ impl Run {
         if changed || !same {
             return Err("the spec or a test changed after the attack".to_owned());
         }
-        let summary = attack["summary"].as_str().unwrap_or_default();
+        if team_sheet(graph) {
+            return self.judge_team(graph, TESTS);
+        }
         let step = attack["step"].as_str().and_then(|n| graph.steps.get(n));
-        // The report of a fan starts with a part name, so each part gets its
-        // own look.
-        let cut = step.into_iter().flat_map(|s| &s.fan).find_map(|part| {
-            let head = format!("{part} (good): ");
-            let at = summary.find(&format!("{head}Not complete:"))?;
-            summary.get(at + head.len()..)
-        });
-        if let Some(cut) = cut {
-            return Err(one_line(cut));
-        }
-        if attack["ok"] != true || summary.starts_with("Not complete:") {
-            return Err(one_line(summary));
-        }
+        judge_attack(step, &attack)?;
         // A step with the same step in both lines starts no correction.
         if step.is_some_and(|s| s.on_bad.is_some() && s.next == s.on_bad) {
-            return Err("the last attack comes from a step that starts no correction".to_owned());
+            return Err(NO_CORRECTION.to_owned());
+        }
+        Ok(())
+    }
+
+    /// The conditions of each attack of the team, for `question`. Each one is
+    /// good and complete, and so is its check. No further attack is to come.
+    /// For the tests question, a bad result of each one starts a correction.
+    fn judge_team(&self, graph: &Graph, question: &str) -> Result<(), String> {
+        let lines = json_lines(&self.dir.join("log.jsonl"));
+        let mut last = None;
+        for at in team(graph, &lines) {
+            let line = &lines[at];
+            let name = line["step"].as_str().unwrap_or_default();
+            let step = graph.steps.get(name);
+            if question == APPROVAL && line["ok"] != true {
+                return Err(format!("a bad result of {name}"));
+            }
+            judge_attack(step, line)?;
+            let check = step.and_then(|s| s.next.as_deref());
+            if let Some(check) = check.filter(|n| is_check(graph, n)) {
+                let found = lines[at + 1..].iter().rfind(|l| l["step"] == check);
+                let found = found.ok_or_else(|| format!("there is no result of {check}"))?;
+                if found["ok"] != true {
+                    return Err(format!("a bad result of {check}"));
+                }
+                judge_attack(graph.steps.get(check), found)?;
+            }
+            let on_bad = step.and_then(|s| s.on_bad.as_deref());
+            if question == TESTS && on_bad.is_some_and(|n| !corrects(graph, n)) {
+                return Err(NO_CORRECTION.to_owned());
+            }
+            last = step;
+        }
+        if last.is_some_and(|s| attack_follows(graph, s)) {
+            return Err("an attack of the plan did not run".to_owned());
         }
         Ok(())
     }
@@ -2127,6 +2128,9 @@ impl Run {
         let fans = || graph.steps.iter().filter(|(_, s)| s.kind == Kind::Fan);
         if fans().all(|(_, s)| of_plan(s)) {
             return Err("the sheet has no fan step".to_owned());
+        }
+        if team_sheet(graph) {
+            self.judge_team(graph, APPROVAL)?;
         }
         let last = self.last_attack(graph).map(|(line, _)| line);
         // An earlier attack of the plan does not count.
@@ -2610,17 +2614,19 @@ impl Run {
         log: &[Value],
     ) -> Result<Vec<String>, String> {
         self.judge_tests(graph)?;
-        let attack = self.last_attack(graph).and_then(|(line, _)| {
-            let name = line["step"].as_str()?;
-            graph.steps.get_key_value(name)
-        });
-        let (name, attack) = attack.ok_or("there is no result of an attacker")?;
-        let parts = match attack.kind {
-            Kind::Fan => attack.fan.as_slice(),
-            _ => slice::from_ref(name),
-        };
+        let mut parts = Vec::new();
+        for at in attacks(graph, log) {
+            let name = log[at]["step"].as_str().unwrap_or_default();
+            match graph.steps.get(name) {
+                Some(s) if s.kind == Kind::Fan => parts.extend(s.fan.iter().cloned()),
+                _ => parts.push(name.to_owned()),
+            }
+        }
+        if parts.is_empty() {
+            return Err("there is no result of an attacker".to_owned());
+        }
         let mut new_tests = false;
-        for part in parts {
+        for part in &parts {
             let text = last_text(log, part)?;
             let has = |want: &str| text.lines().any(|l| l.trim() == want);
             if !has("No person necessary: plan") {
@@ -2639,7 +2645,7 @@ impl Run {
             return Err(line.to_owned());
         }
         self.closed_spec()?;
-        Ok(parts.to_vec())
+        Ok(parts)
     }
 
     /// The proofs for the PR question.
@@ -2834,15 +2840,30 @@ impl Run {
     }
 
     /// Counts a new attack, gives its correction step new tries, and gives
-    /// the name of the last attack step.
+    /// the name of the attack step that starts again. With a team, that is
+    /// the first attack of the team, and each check and correction behind the
+    /// team gets new tries.
     fn attack_again(&mut self, graph: &Graph) -> Result<String> {
-        let (attack, _) = self.last_attack(graph).context("there is no attack")?;
-        let name = attack["step"].as_str().unwrap_or_default().to_owned();
-        if let Some(fix) = &graph.step(&name)?.on_bad {
-            self.state.tries.insert(fix.clone(), 0);
+        let lines = json_lines(&self.dir.join("log.jsonl"));
+        let names: Vec<&str> = attacks(graph, &lines)
+            .into_iter()
+            .filter_map(|at| lines[at]["step"].as_str())
+            .collect();
+        let first = names.first().context("there is no attack")?;
+        for name in &names {
+            let step = graph.step(name)?;
+            let mut fixes: Vec<&String> = step.on_bad.iter().collect();
+            let behind = step.on_bad.iter().chain(&step.next);
+            for check in behind.filter(|n| is_check(graph, n)) {
+                fixes.push(check);
+                fixes.extend(&graph.step(check)?.on_bad);
+            }
+            for fix in fixes {
+                self.state.tries.insert(fix.clone(), 0);
+            }
         }
         self.state.attacks += 1;
-        Ok(name)
+        Ok((*first).to_owned())
     }
 
     /// Checks that each paper is as its writer left it. It does not compare a
@@ -3467,6 +3488,130 @@ impl Run {
         self.state.note = note;
         self.save()
     }
+}
+
+/// The cause for an attack whose bad result starts no correction.
+const NO_CORRECTION: &str = "the last attack comes from a step that starts no correction";
+
+/// Tells if the step `name` has the role `role`.
+fn has_role(graph: &Graph, name: &str, role: &str) -> bool {
+    let step = graph.steps.get(name);
+    step.is_some_and(|s| s.role.as_deref() == Some(role))
+}
+
+/// Tells if the step `name` checks the result of an attack.
+fn is_check(graph: &Graph, name: &str) -> bool {
+    has_role(graph, name, "verifier")
+}
+
+/// Tells if the step `name` is an attack: a fan with a part of the role
+/// `attacker`, or a step of that role that is no fan part.
+fn is_attack(graph: &Graph, name: &str) -> bool {
+    let attacker = |n: &str| has_role(graph, n, "attacker");
+    match graph.steps.get(name) {
+        Some(s) if s.kind == Kind::Fan => s.fan.iter().any(|p| attacker(p)),
+        _ => {
+            attacker(name)
+                && !graph
+                    .steps
+                    .values()
+                    .any(|s| s.fan.iter().any(|p| p == name))
+        }
+    }
+}
+
+/// Tells if `line` of the log is the result of an attack.
+fn attack_line(graph: &Graph, line: &Value) -> bool {
+    let name = line["step"].as_str().unwrap_or_default();
+    // The line of a fan with an error has only the note of the stop.
+    let stopped = graph.steps.get(name).is_some_and(|s| s.kind == Kind::Fan)
+        && line["summary"]
+            .as_str()
+            .is_some_and(|t| t.starts_with(&format!("Step {name}: ")));
+    !stopped && is_attack(graph, name)
+}
+
+/// Tells if the step `name` writes `spec` or `tests`.
+fn writes_the_plan(graph: &Graph, name: &str) -> bool {
+    let step = graph.steps.get(name);
+    step.is_some_and(|s| s.writes.iter().any(|w| w == "spec" || w == "tests"))
+}
+
+/// Tells if `line` of the log is from a step that writes the plan.
+fn writes_plan(graph: &Graph, line: &Value) -> bool {
+    writes_the_plan(graph, line["step"].as_str().unwrap_or_default())
+}
+
+/// Tells if the `on_bad` line with the step `name` starts a correction,
+/// directly or after a check.
+fn corrects(graph: &Graph, name: &str) -> bool {
+    let after = graph.steps.get(name).and_then(|s| s.on_bad.as_deref());
+    writes_the_plan(graph, name)
+        || is_check(graph, name) && after.is_some_and(|n| writes_the_plan(graph, n))
+}
+
+/// Tells if the `next` lines after `step` go to an attack before the tests
+/// question.
+fn attack_follows(graph: &Graph, step: &Step) -> bool {
+    let next = |n: &&str| graph.steps.get(*n)?.next.as_deref();
+    successors(step.next.as_deref(), next)
+        .take(graph.steps.len())
+        .take_while(|n| *n != TESTS)
+        .any(|n| is_attack(graph, n))
+}
+
+/// Tells if a plan of this sheet has a team: it has a check of the attacks, or
+/// one more attack comes after an attack.
+fn team_sheet(graph: &Graph) -> bool {
+    graph.steps.iter().any(|(name, step)| {
+        is_check(graph, name) || is_attack(graph, name) && attack_follows(graph, step)
+    })
+}
+
+/// The team of the last attack: the positions in `lines` of the last line of
+/// each attack after the last change of the plan before that attack.
+fn team(graph: &Graph, lines: &[Value]) -> Vec<usize> {
+    let Some(last) = lines.iter().rposition(|l| attack_line(graph, l)) else {
+        return Vec::new();
+    };
+    let change = lines[..last].iter().rposition(|l| writes_plan(graph, l));
+    let mut found: Vec<usize> = Vec::new();
+    for at in change.map_or(0, |at| at + 1)..=last {
+        if attack_line(graph, &lines[at]) {
+            found.retain(|other| lines[*other]["step"] != lines[at]["step"]);
+            found.push(at);
+        }
+    }
+    found
+}
+
+/// The positions in `lines` of the attacks that count: the team of a team
+/// sheet, or else the last attack.
+fn attacks(graph: &Graph, lines: &[Value]) -> Vec<usize> {
+    if team_sheet(graph) {
+        return team(graph, lines);
+    }
+    let last = lines.iter().rposition(|l| attack_line(graph, l));
+    last.into_iter().collect()
+}
+
+/// Gives the cause if the result `line` of `step` is bad or not complete.
+fn judge_attack(step: Option<&Step>, line: &Value) -> Result<(), String> {
+    let summary = line["summary"].as_str().unwrap_or_default();
+    // The report of a fan starts with a part name, so each part gets its
+    // own look.
+    let cut = step.into_iter().flat_map(|s| &s.fan).find_map(|part| {
+        let head = format!("{part} (good): ");
+        let at = summary.find(&format!("{head}Not complete:"))?;
+        summary.get(at + head.len()..)
+    });
+    if let Some(cut) = cut {
+        return Err(one_line(cut));
+    }
+    if line["ok"] != true || summary.starts_with("Not complete:") {
+        return Err(one_line(summary));
+    }
+    Ok(())
 }
 
 /// The lines of the log, for a proof. A line that is not readable is an error.
