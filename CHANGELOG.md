@@ -10,7 +10,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - After each merge, the factory updates your default branch in the project folder. It does not do this on a different branch or with unsaved work, and the note then tells you. A follow-up task of a queue run waits for the merge. A task of a goal with the block `conductor` adds no such wait. Install the new command first, and then use `codeumbrella init --update`. With an earlier sheet, `git pull` stays necessary.
 
-## [0.42.1] - 2027-01-01
+## [0.44.0] - 2027-01-02
 
 ### Added
 
@@ -2055,10 +2055,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.42.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.44.0...master
 
-[0.42.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.42.1
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/b64b97ed5d94d433173dbadb87e731eadf707339...master
+[0.44.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.44.0
 
 [0.43.0]: https://github.com/blueman82/codeumbrella/commit/b64b97ed5d94d433173dbadb87e731eadf707339
 

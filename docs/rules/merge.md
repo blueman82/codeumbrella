@@ -82,11 +82,11 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - A usual `resume` stops again with the same cause and starts no merge. For a new try, the person writes `merge` as `at` in `state.json`, and then uses `resume`. That try starts no second PR question. (D117)
   - After 60 minutes, the run stops. `resume` waits 60 minutes more and starts no second merge.
   - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
-- A second command of `wait_for_merge` and `wait_for_goal` then updates the default branch in the project folder. It comes after `unlock`, so the run has no `merge.lock` in the update. (D235)
-  - A task of a goal with the block `conductor` updates nothing in the project folder. On this page, `default branch` means the trial branch for such a task, and the person's folder does not get it. (D235)
-  - With the merge commit in `HEAD`, it does nothing. It works only on the default branch with no change that `git status` shows. It looks for the two a second time, directly before the merge. (D235)
-  - It gets only the default branch from `origin` and uses `git merge --ff-only`. The fetch has a limit of 120 seconds. At the limit, the command ends the fetch and each command that it started. A shell with no process group, such as `dash` with no terminal, ends only `git fetch`. (D235)
-  - It always gives the exit code 0. An update that cannot happen gives one line in the file `done-note`, and the run is Done. (D235)
+- A second command of `wait_for_merge` and `wait_for_goal` then updates the default branch in the project folder. It comes after `unlock`, so the run has no `merge.lock` in the update. (D237)
+  - A task of a goal with the block `conductor` updates nothing in the project folder. On this page, `default branch` means the trial branch for such a task, and the person's folder does not get it. (D237)
+  - With the merge commit in `HEAD`, it does nothing. It works only on the default branch with no change that `git status` shows. It looks for the two a second time, directly before the merge. (D237)
+  - It gets only the default branch from `origin` and uses `git merge --ff-only`. The fetch has a limit of 120 seconds. At the limit, the command ends the fetch and each command that it started. A shell with no process group, such as `dash` with no terminal, ends only `git fetch`. (D237)
+  - It always gives the exit code 0. An update that cannot happen gives one line in the file `done-note`, and the run is Done. (D237)
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` each examine `merged` first. With no good record for the commit in `pushed`, the run stops there. (D116)
   - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
