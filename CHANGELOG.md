@@ -13,6 +13,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - The step `recall` makes each search, also when the first hits have much text. Run `codeumbrella init --update` in each project.
+
+## [0.42.2] - 2027-01-01
+
+### Fixed
+
 - The chat puts `The person gave this no.` before your no about a weaker rule, check or test. It does the same for a weaker wall, hold or automatic yes. The guide `README.md` also tells that you can say what must change at the tests question. Run `./install.sh` again.
 
 ## [0.42.1] - 2027-01-01
@@ -2038,7 +2043,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.42.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.42.2...master
+
+[0.42.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.42.2
 
 [0.42.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.42.1
 
