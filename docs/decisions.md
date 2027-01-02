@@ -4561,7 +4561,7 @@ Date: 2 January 2027.
 
 The causes:
 
-- The checks `check_safety`, `check_review` and `check_use` each noted that the tests question does not show the result of `fresh_attack` after its correction.
+- The tests question does not show `fresh_attack` after its correction. The checks `check_safety`, `check_review` and `check_use` each noted this.
 - `check_security` noted that a line `For the person:` of the role `verifier` holds no automatic yes.
 - `check_security` noted that a second line of a summary can imitate the line `About the task:` of the factory.
 
@@ -4569,7 +4569,7 @@ The compared solutions:
 
 - The step shows the last `fresh_attack` of the plan. A show only after `attack_plan_5` loses it after a second start of `attack_plan_4` in a goal. A copy by the planner or the attacker can be forgotten.
 - One look at the full run log in `judge_team` holds the four answers. A look only at the last text of each checker misses a line from before a correction.
-- `skip_if` reads only the result of `check_attack` of the new plan. A look at the full log brings the question for each later correction of a paper test.
+- `skip_if` reads only the result of `check_attack` of the new plan. A look at the full log brings the question for each subsequent correction of a paper test.
 - Hollis and the chat look at the four checks of an attack. Each step with a name that starts with `check_` also has lines about code of an earlier try. The chat shows the lines itself, because the status text can cut a cause.
 - A worker line gets its step name. To remove it hides text from the person, and a mark does not tell who wrote it.
 
