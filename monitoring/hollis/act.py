@@ -40,6 +40,8 @@ WORDS = 1500  # the most characters that Hollis takes from the words of an answe
 MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
 NOTE = re.compile(rf'(?:{MARK})?[ \t]*(?:\*\*|__)?For the person\b[^:]*:')
 ITEM = re.compile(MARK)
+# The checks of an attack of the plan. Only their lines count at the tests question.
+PLAN_CHECKS = ('check_attack', 'check_attack_2', 'check_attack_3', 'check_fresh_attack')
 
 
 def unseen(text):
@@ -274,12 +276,12 @@ class Acts:
         if any(len(x) >= LONG for name, x in (found or {}).items() if name.split('/')[0] in ('spec', 'tests', 'pr')):
             wait.append('a text of this task is too long for me to read in full')
         note = state.get('note') or ''
+        # A subsequent check does not repeat a line of an earlier one, so each line of the run counts.
+        checked = notes(log if step == 'approval' else [x for x in log if x['step'] in PLAN_CHECKS]) if step in ('approval', 'look_at_tests') else ''
+        if checked:
+            more.append(['Lines of the checkers for you', checked])
+            wait.append('a check has a line for you to read')
         if step == 'approval':
-            # A subsequent check does not repeat a line of an earlier one, so each line of the run counts.
-            checked = notes(log)
-            if checked:
-                more.append(['Lines of the checkers for you', checked])
-                wait.append('a check has a line for you to read')
             # The record of the pushed commit, not the text of the note: a worker can put words into that text.
             told, sent = last('show_github_checks'), text_of(d + 'pushed').strip()
             saved = next((x for x in reversed(facts.lines(d + 'github-checks')) if sent and x.get('commit') == sent), {})

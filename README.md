@@ -28,7 +28,9 @@ After the merge, the step `save_lessons` adds the entries to `.codeumbrella/less
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
-The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, the attacker, the checker and the new attacker find no problem, and no merge came after your last yes. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
+The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, and no merge came after your last yes. The attacker, the checker and the new attacker find no problem. The checker writes no line `For the person:`. The chat tells you that change at the PR question.
+
+Each other change of the papers brings the tests question.
 
 Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
@@ -194,6 +196,7 @@ In a chat, these rules apply:
 - Each `Not run:` example needs a result, or your decision to accept it with no result, before the yes. The record names who decided, and why.
 - At the PR question, the chat tells you each lesson that the factory did not keep.
 - At the PR question, the chat shows you each line `For the person` of each check of the run.
+- At the tests question, the chat shows you each line `For the person` of the checks of the attacks. Such a line of a checker of an attack holds each automatic yes.
 - At the PR question, the chat gives you the commit that each check used. With no proof, it says that the commit is not known.
 - The chat writes a line `Limit check:` only when your task names a number as a limit.
 - At the tests question, the chat shows you the line `Base commit:` of the attacker.

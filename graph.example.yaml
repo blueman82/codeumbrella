@@ -1195,10 +1195,20 @@ steps:
   # result at the tests question.
   #
   # After that text come the results of its check, of `fresh_attack` and of
-  # `check_fresh_attack`. The step uses only lines after that attack and after
-  # the last planner step. Each such text starts with its step name and
-  # `(good): ` or `(bad): `. A first line `Not complete:` of one of them moves
-  # to the start of the full text.
+  # `check_fresh_attack`. The check counts only after that attack and after the
+  # last planner step.
+  #
+  # The plan starts at the last line of `plan`,
+  # `correct_plan`, `correct_plan_2` or `correct_plan_3`. The last
+  # `fresh_attack` after that line shows, also after `correct_plan_4`. Its
+  # check shows only if it comes after it. Each such text starts with its step
+  # name and `(good): ` or `(bad): `. A first line `Not complete:` of one of
+  # them moves to the start of the full text.
+  #
+  # A worker line can look like the line with the two numbers, which starts with
+  # `About the task: `. Such a line gets its step name before it. Signs, spaces,
+  # capitals and terminal codes do not hide it. The lines of `attack_plan` stay
+  # as they are.
   #
   # From the 30th ended run with these steps, a last line `About the task: `
   # gives two numbers. They are the serious faults of `fresh_attack`, and the
@@ -1248,6 +1258,17 @@ steps:
             def about: startswith("About the task: ");
             def part: startswith("Not complete:");
             def bad: "Bad last attack: ";
+            # A terminal code, as the function `hide` of `src/main.rs` removes it.
+            def code: "(\u001b\\[|\u009b)[ -?]*[@-~]?"
+              + "|(\u001b\\]|\u009d).*?(\u001b\\\\|[\u009c\u0007]|$)"
+              + "|(\u001b[PX^_]|[\u0090\u0098\u009e\u009f]).*?(\u001b\\\\|\u009c|$)"
+              + "|\u001b[ -/]+[0-~]?|\u001b[^\u001b]?";
+            # A worker line that looks like the line with the numbers gets the
+            # name of its step.
+            def named($n):
+              if gsub(code; "")
+                | test("^[^\\p{L}]*about[^\\p{L}]*the[^\\p{L}]*task[^\\p{L}:]*:"; "i")
+              then "\($n): \(.)" else . end;
             def text: .summary // "" | if . == "" then [""] else split("\n") end;
             def report: map("\(.step) (\(if .ok then "good" else "bad" end)): \(.summary)\n")
               | join("");
@@ -1275,20 +1296,29 @@ steps:
             | [to_entries[] | select(.value.step // ""
                 | test("^(ste_check_plan|correct_words|before_fresh_attack|fresh_attack|check_fresh_attack|check_attack(_[23])?)$")
                 | not)] | last as $at
-            # The results after the last attack and after the last planner.
+            # The check of the last attack comes after that attack and after
+            # the last planner step.
             | (if ($at.value.step // "" | test("^attack_plan(_[2-5])?$")) then
                  ([$at.key, ($log | to_entries | map(select(.value.step // ""
                     | test("^(plan|correct_plan(_[2-4])?)$")) | .key) | last // -1)] | max) as $from
-                 | $log[$from + 1:] as $after
-                 | [["check_attack", "check_attack_2", "check_attack_3"], ["fresh_attack"],
-                    ["check_fresh_attack"]]
-                 | map(. as $names
-                     | $after | map(select(.step as $s | $names | index($s))) | last // empty)
-               else [] end) as $more
+                 | [$log[$from + 1:]
+                    | map(select(.step // "" | test("^check_attack(_[23])?$"))) | last // empty]
+               else [] end) as $check
+            # The fresh look stays after its own correction, `correct_plan_4`.
+            | ($log | to_entries | map(select(.value.step // ""
+                 | test("^(plan|correct_plan(_[23])?)$")) | .key) | last // -1) as $start
+            | $log[$start + 1:] as $new
+            | ($new | map(.step) | indices("fresh_attack") | last) as $look
+            | (if $look == null then [] else
+                 [$new[$look], ($new[$look:]
+                    | map(select(.step == "check_fresh_attack")) | last // empty)]
+               end) as $fresh
+            | ($check + $fresh) as $more
             | [$more[] | text | select(.[0] | part) | .[0]] as $later_cuts
             | [$more[] | . as $m
                 | text | (if .[0] | part then .[1:] else . end)
-                | "\($m.step) (\(if $m.ok then "good" else "bad" end)): \(.[0] // "")", .[1:][]]
+                | "\($m.step) (\(if $m.ok then "good" else "bad" end)): \(.[0] // "")",
+                  (.[1:][] | named($m.step))]
               as $later
             | $at.value
             | . as $step
@@ -1300,6 +1330,9 @@ steps:
                  | [$cut, [$two[] | . as $a
                      | text | (if .[0] | part then .[1:] else . end)
                      | (if $step.step == "attack_plan" then map(select(about | not)) else . end)
+                     | if $step.step == "attack_plan" then . else
+                         [.[0] // empty | if $a.ok then named($a.step) else . end]
+                         + [.[1:][] | named($a.step)] end
                      | if $a.ok then .[]
                        else "\($a.step) (bad): \(.[0] // "")", .[1:][] end]]
                else
@@ -1310,7 +1343,9 @@ steps:
                     elif $said | part then
                       $said | split("\n") | .[0] + "\n" + bad + (.[1:] | join("\n"))
                     else bad + $said end) as $result
-                 | ($result | split("\n")) as $lines
+                 | ($result | split("\n")
+                    | if $step.step == "attack_plan" then . else map(named($step.step)) end)
+                   as $lines
                  | (if ($lines[0] // "") | part then 1 else 0 end) as $n
                  | (if ($lines[$n] // "") | startswith(bad) then $n + 1 else $n end) as $n
                  | [$lines[:$n], $lines[$n:]]
@@ -1713,7 +1748,9 @@ steps:
   # bad repair named a paper test, and the planner corrected only that test.
   # The first attack of the correction, its check and the fresh look were good
   # and complete. The spec did not change. The commands compare the papers with the copy that `mark` made.
-  # On each doubt or error, the question comes.
+  #
+  # The result of `check_attack` has no line `For the person:`. On each doubt or
+  # error, the question comes.
   #
   # The question also comes if a merge came into the run branch after your
   # last yes. The commands count the merge commits after the commit in
@@ -1783,6 +1820,10 @@ steps:
             said=$(line "$n" | jq -r .summary)
             case $said in *"Not complete:"*) exit 1 ;; esac
           done
+          # A line of the check for the person brings the question.
+          line 4 | jq -e '[.summary | split("\n")[]
+            | test("^[\\s*+#>_\ufeff-]*([0-9]+[.)][\\s*+#>_\ufeff-]*)?For the person"; "i")]
+            | any | not' >/dev/null
           # No merge after the last yes.
           yes=$(cat "$a/commit")
           [ -n "$yes" ]

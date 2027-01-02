@@ -2084,6 +2084,15 @@ impl Run {
     /// For the tests question, a bad result of each one starts a correction.
     fn judge_team(&self, graph: &Graph, question: &str) -> Result<(), String> {
         let lines = json_lines(&self.dir.join("log.jsonl"));
+        // A line for the person of a checker holds each yes, also a line from
+        // before a correction.
+        for line in &lines {
+            let name = line["step"].as_str().unwrap_or_default();
+            let text = line["summary"].as_str().unwrap_or_default();
+            if is_check(graph, name) && text.lines().any(for_person) {
+                return Err(format!("{name} has a line for the person"));
+            }
+        }
         let mut last = None;
         for at in team(graph, &lines) {
             let line = &lines[at];
