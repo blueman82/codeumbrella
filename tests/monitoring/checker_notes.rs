@@ -1,8 +1,8 @@
 //! Tests of the notes of the checkers for the person, in the question of
 //! Hollis at `approval`. No worker, no AI and no network.
 //!
-//! The last test is about the tests question, where only a check of an attack
-//! counts.
+//! The last tests are also about the tests question, where only a check of an
+//! attack counts.
 //!
 //! With no `python3`, a test prints one line and ends good. But with the
 //! value `CI` in the environment, it is bad.
@@ -175,6 +175,76 @@ for n, entry in enumerate(logs):
     assert read and sent and 'got a yes' in told, (entry, told)
 ";
 
+/// This comes after `ORDER`, and can also come after `AT_TESTS`. The first
+/// shapes are those that only the supervisor found before. The next shapes
+/// are those that Hollis found before, and each one continues to count. The
+/// loop adds each mark on the two sides of a number.
+const SHAPES: &str = r"
+gate = ' The gate is wider.'
+shapes = [
+    'for the person:' + gate,
+    'FOR THE PERSON:' + gate,
+    'For The Person:' + gate,
+    'For the person' + gate,
+    'For the person,' + gate,
+    '## For the person' + gate,
+    '### for the person:' + gate,
+    '> For the person:' + gate,
+    '- * + For the person:' + gate,
+    '-For the person:' + gate,
+    '1.For the person:' + gate,
+    '- 12) **for the person**' + gate,
+    '1. - For the person:' + gate,
+    '1) > For the person:' + gate,
+    '1.' + chr(0xa0) + 'For the person:' + gate,
+    'For the person.' + gate,
+    'For the persons:' + gate,
+    '***For the person:***' + gate,
+    '_For the person:_' + gate,
+    chr(0xfeff) + 'For the person:' + gate,
+    chr(0xa0) + chr(0x3000) + 'For the person:' + gate,
+    'for the person\n- The gate is wider.\n- The door is open.',
+    'For the person:' + gate,
+    'For the person, not a fault:' + gate,
+    ' \t- For the person:' + gate,
+    '2) __For the person:__' + gate,
+    chr(0x661) + '. For the person:' + gate,
+    'a' + chr(0x2028) + 'For the person:' + gate,
+]
+# Each mark can come before the number and after it.
+for mark in '-*+#>_' + chr(0xfeff):
+    shapes.append(mark + '1)' + mark + 'For the person:' + gate)
+for n, shape in enumerate(shapes):
+    note = did('check_attack', 'Good.\n' + shape)
+    shown, wait = asked(100 + n, note)
+    assert 'The gate is wider.' in shown, (shape, shown)
+    assert 'door' not in shape or 'The door is open.' in shown, shown
+    assert len(wait) == 1, (shape, wait)
+    read, sent, told = order(200 + n, note)
+    assert not read and not sent, (shape, told)
+    assert 'waits for you' in told, (shape, told)
+";
+
+/// This has the same positions as `SHAPES`. The supervisor does not find these
+/// lines, so they do not stop an order of Hollis.
+const OTHER_LINES: &str = r"
+lines = [
+    'See for the person: x',
+    'For  the person: x',
+    'For a person: x',
+    '`For the person:` x',
+    '(For the person) x',
+    '1 For the person: x',
+    'a. For the person: x',
+]
+for n, line in enumerate(lines):
+    note = did('check_attack', 'Good.\n' + line)
+    shown, wait = asked(300 + n, note)
+    assert wait == [], (line, wait)
+    read, sent, told = order(400 + n, note)
+    assert read and sent and 'got a yes' in told, (line, told)
+";
+
 /// Runs a script of this file with `python3`.
 fn python(script: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -224,4 +294,23 @@ fn an_order_gives_no_yes_while_a_note_is_there() {
 #[test]
 fn an_order_gives_no_yes_to_the_tests_after_a_note_about_the_attack() {
     python(&format!("{ORDER}{AT_TESTS}"));
+}
+
+/// This is a wall. Hollis finds each shape of the line that the supervisor
+/// finds.
+#[test]
+fn each_shape_of_the_note_holds_the_order_at_the_tests() {
+    python(&format!("{ORDER}{AT_TESTS}{SHAPES}"));
+}
+
+/// This is the same wall at the question `approval`.
+#[test]
+fn each_shape_of_the_note_holds_the_order_at_approval() {
+    python(&format!("{ORDER}{SHAPES}"));
+}
+
+#[test]
+fn a_line_that_is_no_note_does_not_hold_the_order() {
+    python(&format!("{ORDER}{OTHER_LINES}"));
+    python(&format!("{ORDER}{AT_TESTS}{OTHER_LINES}"));
 }
