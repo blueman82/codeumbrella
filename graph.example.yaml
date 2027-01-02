@@ -1330,11 +1330,9 @@ steps:
                  | [$cut, [$two[] | . as $a
                      | text | (if .[0] | part then .[1:] else . end)
                      | (if $step.step == "attack_plan" then map(select(about | not)) else . end)
-                     | if $step.step == "attack_plan" then . else
-                         [.[0] // empty | if $a.ok then named($a.step) else . end]
-                         + [.[1:][] | named($a.step)] end
                      | if $a.ok then .[]
-                       else "\($a.step) (bad): \(.[0] // "")", .[1:][] end]]
+                       else "\($a.step) (bad): \(.[0] // "")", .[1:][] end
+                     | if $step.step == "attack_plan" then . else named($a.step) end]]
                else
                  (.summary // "") as $raw
                  | (if .step != "attack_plan" then $raw else $raw | split("\n")
