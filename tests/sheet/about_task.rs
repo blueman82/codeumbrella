@@ -181,20 +181,46 @@ fn the_lines_of_the_checker_of_words_come_last() {
 // The numbers of the checker and of the fresh attacker
 // ---------------------------------------------------------------------
 
-/// The result of a checker: 2 problems are not correct and 1 changed.
+/// The result of a checker: 7 problems, 2 are not correct and 1 changed.
 const CHECKED: &str =
     "a fault\nAttack check: confirmed 4, not correct 2, not known 1, changed weight 1";
 
-/// The result of a fresh attacker with 2 serious faults.
-const LOOKED: &str = "a fault\nFresh attack: serious 2, small 3";
+/// The result of a fresh attacker with 5 serious faults.
+const LOOKED: &str = "Serious: a fault\nFresh attack: serious 5, small 5";
 
-/// The log of a run with the two new steps.
+/// The end of the line of the checker of the fresh attacker. 2 serious faults
+/// are not correct.
+const INCORRECT: &str = ", serious not correct 2";
+
+/// The numbers of the line for 30 runs with `team_log`.
+const THIRTY: [usize; 6] = [30, 150, 30, 60, 510, 210];
+
+/// The result of a checker with these counts. `end` comes after them.
+fn check(counts: [usize; 4], end: &str) -> String {
+    let [confirmed, bad, unknown, weight] = counts;
+    format!(
+        "a fault\nAttack check: confirmed {confirmed}, not correct {bad}, not known {unknown}, changed weight {weight}{end}"
+    )
+}
+
+/// The log line of a fresh attacker with this number of serious faults.
+fn look(serious: usize) -> String {
+    let said = format!("Fresh attack: serious {serious}, small 0");
+    entry("fresh_attack", false, &said)
+}
+
+/// The log of a run with the new steps. It adds 5 serious faults, and 2 of them
+/// are not correct. Its two checks examined 7 and 10 problems. Of these, 3 and
+/// 4 are not correct or changed.
 fn team_log() -> String {
     let mut log = entry(FIRST, true, "looked");
     log += &entry("check_attack", false, CHECKED);
     // The planner copies the lines. They do not count a second time.
     log += &entry("correct_plan", true, &format!("{CHECKED}\n{LOOKED}"));
     log += &entry("fresh_attack", false, LOOKED);
+    let checked = check([6, 3, 1, 1], INCORRECT);
+    log += &entry("check_fresh_attack", false, &checked);
+    log += &entry("correct_plan_4", true, &format!("{LOOKED}\n{checked}"));
     log
 }
 
@@ -222,11 +248,27 @@ fn project(ended: usize) -> common::TempDir {
     dir
 }
 
-/// The line with these numbers.
-fn numbers(runs: usize, serious: usize, changed: usize) -> String {
+/// The line with these numbers, in the sequence of the line.
+fn numbers(counts: [usize; 6]) -> String {
+    let [runs, serious, looks, incorrect, examined, changed] = counts;
     format!(
-        "About the task: information from {runs} ended runs. The fresh attacker found {serious} serious faults. The checker called {changed} problems not correct or changed their weight. You decide if these steps stay. To end this line, make the file .codeumbrella/plan-team.decided."
+        "About the task: information from {runs} runs. The fresh look claimed {serious} serious faults in {looks} runs, {incorrect} of them not correct. The checker examined {examined} problems: {changed} not correct or changed in weight. After you decide if these steps stay, make .codeumbrella/plan-team.decided."
     )
+}
+
+/// The result for 29 runs with `team_log` and one more run. The run adds these
+/// numbers, in the sequence of the line.
+fn one_more(added: [usize; 5]) -> String {
+    let [serious, looks, incorrect, examined, changed] = added;
+    let line = numbers([
+        30,
+        145 + serious,
+        29 + looks,
+        58 + incorrect,
+        493 + examined,
+        203 + changed,
+    ]);
+    format!("no fault\n{line}")
 }
 
 /// The result for the tests question in the project `dir`.
@@ -235,24 +277,28 @@ fn shown(dir: &Path) -> String {
 }
 
 #[test]
-fn from_the_30th_ended_run_the_question_shows_the_two_numbers() {
+fn from_the_30th_ended_run_the_question_shows_the_numbers() {
     assert_eq!(shown(&project(29)), "no fault");
-    for (runs, serious, changed) in [(30, 60, 90), (31, 62, 93)] {
-        let want = format!("no fault\n{}", numbers(runs, serious, changed));
-        assert_eq!(shown(&project(runs)), want);
+    let more = [31, 155, 31, 62, 527, 217];
+    for counts in [THIRTY, more] {
+        let want = format!("no fault\n{}", numbers(counts));
+        assert_eq!(shown(&project(counts[0])), want);
     }
 }
 
-/// `status` shows a line about the task with 300 characters at the maximum.
+/// `status` shows a line about the task with 300 characters at the maximum. The
+/// line stays complete with 999 runs and five digits in each other count.
 #[test]
 fn the_line_of_the_numbers_comes_last_and_is_not_too_long() {
     let dir = project(30);
     let log = two_attacks(LINE, "no fault");
     let found = result_in(&dir, &log, &["sh", "-c", CHECKER, "sh"]);
-    let line = numbers(30, 60, 90);
+    let line = numbers(THIRTY);
     let told = "not checked: checker_unavailable (spec/spec.md)";
     assert_eq!(found, format!("{LINE}\nno fault\n{told}\n{line}"));
-    assert!(line.len() < 280, "{}", line.len());
+    let large = numbers([999, 99_999, 999, 99_999, 99_999, 99_999]);
+    let longest = format!("{large} Not read: 999 runs.");
+    assert!(longest.len() <= 300, "{}", longest.len());
 }
 
 /// A run with a no has two plans. The run counts one time, and each result of
@@ -262,16 +308,15 @@ fn a_run_with_two_plans_counts_one_time_with_all_its_results() {
     let dir = project(29);
     let mut log = team_log() + &entry("look_at_tests", false, "no");
     log += &team_log();
-    log += &entry("check_fresh_attack", true, CHECKED);
+    log += &entry("check_attack_2", true, CHECKED);
     add_run(&dir, 904, "Done", &log);
-    let want = format!("no fault\n{}", numbers(30, 62, 96));
-    assert_eq!(shown(&dir), want);
+    assert_eq!(shown(&dir), one_more([10, 1, 4, 41, 17]));
 }
 
-/// Each of the four check steps counts. Each one has its own number, so the sum
-/// shows a missing one.
+/// Each of the four check steps counts. Each one has its own numbers, so the
+/// sums show a missing one.
 #[test]
-fn each_check_step_adds_to_the_second_number() {
+fn each_check_step_adds_to_the_numbers_of_the_checker() {
     let dir = project(29);
     let mut log = entry(FIRST, true, "looked");
     for (step, n) in [
@@ -280,46 +325,139 @@ fn each_check_step_adds_to_the_second_number() {
         ("check_attack_3", 100),
         ("check_fresh_attack", 1000),
     ] {
-        let said = format!(
-            "a fault\nAttack check: confirmed 1, not correct {n}, not known 0, changed weight {n}"
-        );
+        let said = check([n, 2 * n, 4 * n, 3 * n], "");
         log += &entry(step, false, &said);
     }
     add_run(&dir, 904, "Done", &log);
-    let want = format!("no fault\n{}", numbers(30, 58, 87 + 2222));
-    assert_eq!(shown(&dir), want);
+    assert_eq!(shown(&dir), one_more([0, 0, 0, 7777, 5555]));
 }
 
 /// A run can stop before the fresh look. One line of a new step is sufficient.
 #[test]
 fn a_run_with_only_one_new_step_counts() {
-    for (step, said, serious, changed) in [
-        ("check_attack", CHECKED, 58, 90),
-        ("fresh_attack", LOOKED, 60, 87),
+    let checked = check([6, 3, 1, 1], INCORRECT);
+    for (step, said, added) in [
+        ("check_attack", CHECKED, [0, 0, 0, 7, 3]),
+        ("fresh_attack", LOOKED, [5, 1, 0, 0, 0]),
+        ("check_fresh_attack", checked.as_str(), [0, 0, 0, 10, 4]),
     ] {
         let dir = project(29);
         let log = entry(FIRST, true, "looked") + &entry(step, false, said);
         add_run(&dir, 904, "Stopped", &log);
-        let want = format!("no fault\n{}", numbers(30, serious, changed));
-        assert_eq!(shown(&dir), want, "{step}");
+        assert_eq!(shown(&dir), one_more(added), "{step}");
     }
+}
+
+/// The serious faults come only from the runs with a fresh look. So the line
+/// gives the count of these runs, and not only the count of all runs.
+#[test]
+fn a_run_with_no_fresh_look_does_not_count_as_a_run_with_one() {
+    let dir = project(30);
+    let first = entry(FIRST, true, "looked");
+    let log = first + &entry("check_attack", true, CHECKED);
+    for number in 910..920 {
+        add_run(&dir, number, "Stopped", &log);
+    }
+    let line = numbers([40, 150, 30, 60, 580, 240]);
+    assert_eq!(shown(&dir), format!("no fault\n{line}"));
+}
+
+/// Only the checker of the fresh look tells which serious faults are not
+/// correct. Its count cannot be above the count of that look.
+#[test]
+fn the_incorrect_faults_are_a_part_of_the_claimed_faults() {
+    let checked = check([6, 3, 1, 1], INCORRECT);
+    let fresh = entry("check_fresh_attack", false, &checked);
+    // A check of a different attack has the added count.
+    let other = look(5) + &entry("check_attack_2", false, &checked);
+    // A second plan has a look with 1 fault. The first look had no check.
+    let second = look(5) + &entry("plan", true, "planned") + &look(1) + &fresh;
+    // A line from before has no count of serious faults.
+    let before = check([6, 3, 1, 1], "");
+    let before = look(5) + &entry("check_fresh_attack", false, &before);
+    // Only the look directly before the check is its limit.
+    let early = look(1) + &fresh + &look(5);
+    let unread = look(5) + &entry("fresh_attack", false, "a fault") + &fresh;
+    // The same is correct for a look with no summary.
+    let silent = "{\"ok\":false,\"step\":\"fresh_attack\"}\n";
+    let silent = look(5) + silent + &fresh;
+    for (log, added) in [
+        (look(5) + &fresh, [5, 1, 2, 10, 4]),
+        (look(1) + &fresh, [1, 1, 1, 10, 4]),
+        (other, [5, 1, 0, 10, 4]),
+        (second, [6, 1, 1, 10, 4]),
+        (before, [5, 1, 0, 10, 4]),
+        (early, [6, 1, 1, 10, 4]),
+        (unread, [5, 1, 0, 10, 4]),
+        (silent, [5, 1, 0, 10, 4]),
+    ] {
+        let dir = project(29);
+        add_run(&dir, 904, "Done", &log);
+        assert_eq!(shown(&dir), one_more(added), "{log}");
+    }
+}
+
+/// A fresh look with no serious fault is good. A check is good when each fault
+/// is not correct. Their counts are in the line too.
+#[test]
+fn a_good_result_of_a_new_step_counts() {
+    let said = "no serious fault\nFresh attack: serious 0, small 1";
+    let good = entry("fresh_attack", true, said);
+    let checked = check([0, 2, 0, 0], INCORRECT);
+    let refused = look(2) + &entry("check_fresh_attack", true, &checked);
+    for (log, added) in [(good, [0, 1, 0, 0, 0]), (refused, [2, 1, 2, 2, 2])] {
+        let dir = project(29);
+        add_run(&dir, 904, "Done", &log);
+        assert_eq!(shown(&dir), one_more(added), "{log}");
+    }
+}
+
+/// A count has six digits at the maximum. A line with one longer count adds
+/// nothing.
+#[test]
+fn a_count_of_six_digits_counts_and_a_longer_one_does_not() {
+    let (six, seven) = ("999999", "9999999");
+    let found = "Fresh attack: serious 1, small 1".to_owned();
+    let checked = check([1; 4], ", serious not correct 1");
+    let lines = [("fresh_attack", found), ("check_fresh_attack", checked)];
+    let mut log = String::new();
+    for (step, line) in &lines {
+        for n in 0..line.matches('1').count() {
+            let said = line.replacen('1', six, n).replacen('1', seven, 1);
+            log += &entry(step, false, &said.replace('1', six));
+        }
+    }
+    for (step, line) in &lines {
+        log += &entry(step, false, &line.replace('1', six));
+    }
+    let dir = project(29);
+    add_run(&dir, 904, "Done", &log);
+    let added = [999_999, 1, 999_999, 2_999_997, 1_999_998];
+    assert_eq!(shown(&dir), one_more(added));
 }
 
 /// A worker gives no counts, or a bad line. Its run counts with the numbers 0,
 /// and the record has no damage.
 #[test]
 fn a_bad_line_of_counts_adds_nothing_and_damages_no_run() {
-    let logs = [
+    let mut logs = vec![
         entry("fresh_attack", false, "a fault"),
         entry("fresh_attack", false, "Fresh attack: serious x, small 1"),
         entry("check_attack", false, "Attack check: confirmed 1, not"),
         "{\"ok\":false,\"step\":\"fresh_attack\"}\n".to_owned(),
     ];
+    let good = check([1; 4], "");
+    for said in [
+        good.replace("confirmed 1", "confirmed x"),
+        good.replace("not known 1", "not known x"),
+        check([1; 4], ", serious not correct x"),
+    ] {
+        logs.push(entry("check_fresh_attack", false, &said));
+    }
     for log in logs {
         let dir = project(29);
         add_run(&dir, 904, "Done", &log);
-        let want = format!("no fault\n{}", numbers(30, 58, 87));
-        assert_eq!(shown(&dir), want, "{log}");
+        assert_eq!(shown(&dir), one_more([0; 5]), "{log}");
     }
 }
 
@@ -327,7 +465,7 @@ fn a_bad_line_of_counts_adds_nothing_and_damages_no_run() {
 #[test]
 fn the_file_of_the_person_ends_the_line() {
     let dir = project(30);
-    let want = format!("no fault\n{}", numbers(30, 60, 90));
+    let want = format!("no fault\n{}", numbers(THIRTY));
     assert_eq!(shown(&dir), want);
     let file = dir.join(".codeumbrella/plan-team.decided");
     fs::write(file, "").expect("the file");
@@ -343,7 +481,7 @@ fn a_run_that_is_not_readable_shows_in_the_line() {
     add_run(&dir, 906, "Done", &team_log());
     let state = dir.join(".codeumbrella/runs/run-9906/state.json");
     fs::write(state, "{").expect("the notebook");
-    let line = numbers(30, 60, 90);
+    let line = numbers(THIRTY);
     let want = format!("no fault\n{line} Not read: 2 runs.");
     assert_eq!(shown(&dir), want);
 }
