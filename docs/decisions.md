@@ -4554,3 +4554,31 @@ These sentences no longer apply:
 - "A good and a bad result go to `ste_check_plan`" about `attack_plan_4` in `docs/rules/sheet.md`.
 
 Rule: the lines with the mark D236 in `AGENTS.md` and `docs/rules/`.
+
+## D237. The line about the plan team tells claimed and incorrect faults apart
+
+Date: 2 January 2027.
+
+The first number of the line had each `serious` fault that `fresh_attack` claimed. A fault that the checker found not correct was in it too. So the person can keep a step because of an incorrect number.
+
+The line gives the claimed faults and the runs with a `fresh_attack` line. It gives the claimed faults that are not correct, and the total that the checks examined.
+
+The three solutions for the count of incorrect `serious` faults:
+
+- Used: `check_fresh_attack` writes one more count at the end of its line `Attack check:`. Its checker knows the weight and the result of each fault.
+- Rejected: the line uses the count `not correct` of that check. That count has small points too.
+- Rejected: the line compares the texts of the attacker and the checker. Their texts have no fixed layout.
+
+Known limits:
+
+- A run can stop between `fresh_attack` and its check. Its faults then count only as claimed.
+- The checker can write its line without the new end. Its incorrect faults then do not count, and no text tells this.
+- The checker can make a `serious` fault small. That fault stays in the claimed number, and `changed weight` counts it.
+
+These sentences no longer apply:
+
+- "The measure: after 30 runs with the new steps, the person sees two numbers" and its two points in D236.
+- "The two numbers show as one line `About the task:` at the tests question" in D236, about the count of the numbers.
+- "Such a small point does not make the result bad. It counts only in `changed weight`, if its weight changes" in `roles/verifier.md`.
+
+Rule: the lines with the mark D237 in `docs/rules/sheet.md`.
