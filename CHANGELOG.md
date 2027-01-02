@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- The tests question shows the last result of `fresh_attack` and its check, also after its correction. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
+- A line `For the person:` of a checker of an attack holds each automatic yes. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
+- A worker line that looks like `About the task:` gets its step name before it. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
+
+## [0.45.0] - 2027-01-02
+
 ### Added
 
 - After each merge, the factory updates your default branch in the project folder. It does not do this on a different branch or with unsaved work, and the note then tells you. A follow-up task of a queue run waits for the merge. A task of a goal with the block `conductor` adds no such wait. Install the new command first, and then use `codeumbrella init --update`. With an earlier sheet, `git pull` stays necessary.
@@ -15,12 +23,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - Each plan gets a full team: a checker of each attack, and one new attacker that sees no earlier result. From the 30th ended run with these steps, the tests question shows two numbers. Run `./install.sh`. Then run `codeumbrella init --update` only with no active run, because a run after the attacks gets no automatic yes.
-
-### Fixed
-
-- The tests question shows the last result of `fresh_attack` and its check, also after its correction. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
-- A line `For the person:` of a checker of an attack holds each automatic yes. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
-- A worker line that looks like `About the task:` gets its step name before it. Run `./install.sh`. Then run `codeumbrella init --update` in each project, only with no active run.
 
 ## [0.43.0] - 2027-01-02
 
@@ -2061,7 +2063,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.44.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.45.0...master
+
+[0.45.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.45.0
 
 [0.44.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.44.0
 
