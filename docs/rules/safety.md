@@ -7,7 +7,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer that question. The merge comes only after a yes. A no with a text goes to the planner, and the tests question comes again. (D230)
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - At `look_at_tests` only, the person can say what must change with no clear yes or no. The chat or Hollis then picks the answer. A small new point goes with a yes, and a correction goes with a no. `approval` needs a clear yes of the person. Hollis refuses a picked yes at each other question, which `tests/monitoring/words_of_the_person.rs` tests. (D232)
-- After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack of the new plan, its check and the new look were good and complete. (D235) No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
+- After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack of the new plan, its check and the new look were good and complete. (D236) No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master, the version files and the new number of a decision added. (D112, D140, D189)
 - Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests Hollis's walls. (D143)
@@ -236,11 +236,11 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A demand for a weaker hold or automatic yes with no permission of the person gets such a line too. The line gives no permission. (D207)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 6 attacks at the maximum for each plan, with the new look. Then `ste_check_plan` checks the words, and the tests question comes. (D235) A task run of a goal can start the last attacks 3 more times. So can a run with `look_at_tests: false`. (D230) A goal gives no yes by itself after a third correction or a correction of the new look. (D197, D235)
-- The `verifier` has the settings of the attacker. It writes only in a scratch folder, and it changes no paper and no project file. It gives no approval. (D235)
-- The `verifier` calls a problem not correct only with a proof. An open problem goes to the planner. (D235)
-- `fresh_attack` reads only the lines of `look_at_tests`, `approval` and `repair` in the log of its run. Rule 17 of `roles/attacker.md` tells this. (D235)
-- A bad, missing or cut result of the team holds the automatic yes, for the tests and for the PR. (D235)
+- There are 6 attacks at the maximum for each plan, with the new look. Then `ste_check_plan` checks the words, and the tests question comes. (D236) A task run of a goal can start the last attacks 3 more times. So can a run with `look_at_tests: false`. (D230) A goal gives no yes by itself after a third correction or a correction of the new look. (D197, D236)
+- The `verifier` has the settings of the attacker. It writes only in a scratch folder, and it changes no paper and no project file. It gives no approval. (D236)
+- The `verifier` calls a problem not correct only with a proof. An open problem goes to the planner. (D236)
+- `fresh_attack` reads only the lines of `look_at_tests`, `approval` and `repair` in the log of its run. Rule 17 of `roles/attacker.md` tells this. (D236)
+- A bad, missing or cut result of the team holds the automatic yes, for the tests and for the PR. (D236)
 - For Claude, the attacker has the settings of the safety checker. For Codex, it has one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
