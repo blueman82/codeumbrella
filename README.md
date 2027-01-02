@@ -16,7 +16,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 The step `recall` also lists the last merged changes of each file in the line `Files:`. It writes this list and the hits into `recall.txt` in the run folder, and the planner reads that file. A computer with no `muninn` also gets the list. It gives no error, and the run goes on.
 
-Two attackers look for weak points in the plan at the same time, before the tests question. A checker examines each problem, and a new attacker then looks at the plan one time. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time, and then a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
+Two attackers look for weak points in the plan at the same time, before the tests question. A checker examines each problem, and a `fresh look` then examines the plan one time. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time, and then a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does. It also tries things that no example names.
 
@@ -28,7 +28,7 @@ After the merge, the step `save_lessons` adds the entries to `.codeumbrella/less
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
-The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, the attacker, the checker and the new attacker find no problem, and no merge came after your last yes. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
+The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, the attacker, the checker and the `fresh look` find no problem, and no merge came after your last yes. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
 
 Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
@@ -197,7 +197,7 @@ In a chat, these rules apply:
 - At the PR question, the chat gives you the commit that each check used. With no proof, it says that the commit is not known.
 - The chat writes a line `Limit check:` only when your task names a number as a limit.
 - At the tests question, the chat shows you the line `Base commit:` of the attacker.
-- From the 30th ended run with these steps, the tests question shows two numbers. After your decision, the file `.codeumbrella/plan-team.decided` ends that line.
+- From the 30th ended run with these steps, the tests question shows the numbers of these steps. After your decision, the file `.codeumbrella/plan-team.decided` ends that line.
 - A run can stop because the code does not keep the limit of the task. Then you say yes to `resume`. Or you start a new run with a new task text.
 - At each question, the chat tells you the task of the run. With two or more questions, `codeumbrella status` shows the oldest one first. The line `Waiting:` gives the count of the others.
 - A chat with your authority to answer a run can write a mark for it. Hollis then shows `A chat answers this`. It shows the usual card again after 60 minutes.
