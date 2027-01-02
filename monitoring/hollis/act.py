@@ -37,8 +37,7 @@ LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 SHOWN = 240  # the most characters that Hollis shows of each part of an error
 WORDS = 1500  # the most characters that Hollis takes from the words of an answer or of a reader
 # A line of a list. Spaces can come first.
-MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
-ITEM = re.compile(MARK)
+ITEM = re.compile(r'[ \t]*(?:[-*+]|\d+[.)])[ \t]')
 # A line of a checker for the person, with at least each shape of `for_person` of the supervisor in `src/engine.rs`.
 # Spaces and marks can come first, then a number and the same signs again. Capitals make no difference, and no colon is necessary.
 SIGNS = r'[\s\-*+#>_\ufeff]*'
