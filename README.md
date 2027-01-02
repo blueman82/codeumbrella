@@ -218,7 +218,9 @@ Then six commands start the next task at their end, while fewer than 2 runs are 
 - To stop the starts, make the file `.codeumbrella/auto-start.off`. The active runs go on. Remove the file to turn the starts on. To turn them off for good, remove the line.
 - After a run stops with a fault, nothing starts. Use `codeumbrella resume`, `requeue` or `stop` for that run. `codeumbrella clean` also ends the hold.
 - After a restart of the computer, type `codeumbrella queue`. It repairs the dead runs.
-- The factory does not run `git pull`. A task with a line `Needs:` waits until your project folder has the merge.
+- After each merge into your default branch, the factory updates that branch in the project folder. It does not do this on a different branch, or with unsaved work.
+- The note of the run then has a line about that folder. Run `git pull`. If `codeumbrella queue` shows a free position, then run `codeumbrella run --next`.
+- A task with a line `Needs:` waits until your project folder has the merge. A run from the queue adds this line to its follow-up tasks. A task of a goal with the block `conductor` adds none.
 
 You can also give a list of goals. Put one text file for each goal into `.codeumbrella/goals/`. The file name sets the sequence. Start the first one with `codeumbrella goal --next`. After a complete goal, the next goal starts by itself, and it waits for your yes to its tasks.
 
@@ -256,8 +258,8 @@ If a folder stays, `clean` and `stop` name it in a line `Not cleaned:`. For a st
 - A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`. Without it, the run stops before the plan, and the note gives the cause.
 - The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check. GitHub starts no checks for a PR with a merge `conflict`. Then the note names the `conflict`, and the chat makes no such offer.
 - With `checks: local`, the chat also makes no offer to run the full check.
-- The workers write in a copy in the run folder. A run does not change your project folder or its branch.
-- After status Done of a task, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
+- The workers write in a copy in the run folder. After a merge, the factory only moves your default branch forward to the merged code.
+- After status Done of a task, your project folder has the code. If the note of the run names `git pull`, run it. A task of a goal with the block `conductor` is different. Its code comes with the last PR of that goal. The step `clean_up` removed the copies of the run. Its record stays.
 
 You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
 

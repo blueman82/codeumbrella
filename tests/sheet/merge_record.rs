@@ -4,7 +4,7 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
-use crate::merge_head::{Flow, LINK, MERGE_COMMIT};
+use crate::merge_head::{Flow, LINK, MERGE_COMMIT, git};
 
 use codeumbrella::engine::Status;
 use std::fs;
@@ -357,4 +357,27 @@ fn a_different_commit_or_target_of_a_merged_pr_stops_the_merge_step() {
         assert!(error.starts_with("Step merge: Error:"), "{name}: {error}");
         assert!(error.contains(value), "{name}: {error}");
     }
+}
+
+/// With a second line `remote.origin.fetch`, a fetch can also move a local
+/// branch. The update moves only the default branch.
+#[test]
+fn a_fetch_line_in_the_settings_moves_no_other_branch() {
+    let mut flow = Flow::at_approval();
+    // Git ignores the folder of the run, so the project has no unsaved work.
+    fs::write(flow.home().join(".gitignore"), "*\n").unwrap();
+    let sha = flow.later_masters(&["file"]).pop().unwrap();
+    assert!(flow.alone("merge"), "{}", flow.run.state.note);
+    git(&flow.server, &["update-ref", "refs/heads/master", &sha]);
+    let dir = flow.home().parent().unwrap().to_path_buf();
+    git(&dir, &["branch", "mine"]);
+    let kept = git(&dir, &["rev-parse", "mine"]);
+    let line = "+refs/heads/master:refs/heads/mine";
+    git(&dir, &["config", "--add", "remote.origin.fetch", line]);
+    assert!(flow.alone("wait_for_merge"), "{}", flow.run.state.note);
+    // The simulated merge commit is not in the server, so the note has a line.
+    let note = &flow.run.state.note;
+    assert!(note.contains("does not have the merge"), "{note}");
+    assert_eq!(git(&dir, &["rev-parse", "HEAD"]), sha);
+    assert_eq!(git(&dir, &["rev-parse", "mine"]), kept);
 }
